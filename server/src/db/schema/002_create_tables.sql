@@ -7,6 +7,8 @@
 CREATE TABLE IF NOT EXISTS `businesses` (
   `wholesale_enabled` tinyint(1) NOT NULL DEFAULT 0,
   `wholesale_minimum_amount` decimal(18,2) DEFAULT NULL,
+  `wholesale_qualification_type` enum('AMOUNT','QUANTITY') CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci NOT NULL DEFAULT 'AMOUNT',
+  `wholesale_minimum_quantity` int DEFAULT NULL,
   `idBusiness` int NOT NULL AUTO_INCREMENT,
   `name` varchar(160) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci NOT NULL,
   `slug` varchar(180) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci NOT NULL,

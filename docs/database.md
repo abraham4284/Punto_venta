@@ -1,5 +1,15 @@
 # Base de datos canonica
 
+## Política mayorista configurable — migración 009
+
+[manual/009_wholesale_qualification_policy.sql](../server/src/db/manual/009_wholesale_qualification_policy.sql) agrega a businesses `wholesale_qualification_type ENUM('AMOUNT','QUANTITY') NOT NULL DEFAULT 'AMOUNT'` y `wholesale_minimum_quantity INT NULL`. Reemplaza `chk_business_wholesale` para exigir el mínimo de la condición activa, validando también mínimos inactivos presentes. Conserva enabled/amount anteriores y no modifica Customers, precios ni ventas históricas. Retomable por existencia de objetos; no repara definiciones incompatibles. DDL hace commit implícito. Incluye DROP CHECK de MySQL y DROP CONSTRAINT de MariaDB según versión.
+
+Schema 002/005, [businesses.sql](../server/src/db/procedures/businesses.sql) y [storefront_catalog.sql](../server/src/db/procedures/storefront_catalog.sql) actualizados; baseline generado/validado estáticamente. `sp_get_business_by_id` y `sp_storefront_get_catalog` conservan una entrada, con dos columnas nuevas. `sp_update_business` pasa de 8 a 10 entradas, agregando tipo y cantidad después de minimum_amount; `p_wholesale_enabled IS NULL` preserva toda la política en patches ajenos. Null en el nuevo tipo con enabled presente identifica el par legacy AMOUNT y conserva la cantidad previa. Firmas Sales/Customers sin cambios.
+
+Rollout pendiente en local/test/producción: respaldo y verificación del destino, aplicar manual 009, reimportar completos businesses.sql y storefront_catalog.sql, desplegar backend/frontend compatibles, configurar el modo desde Mi Empresa y ejecutar smoke/gate autorizado. Coordinar ventana: el procedure de diez entradas no es compatible con el backend anterior de ocho binds. No instalar baseline sobre una DB existente. El ejemplo manual por slug fue actualizado para AMOUNT después de 009 y conserva ROLLBACK por defecto; se recomienda la UI.
+
+No se conectó ni aplicó SQL a ninguna DB en esta fase. [Firma exacta, evidencia y gate pendiente](wholesale-qualification-policy-validation.md).
+
 ## Reposición 2.0
 
 Sin cambios de schema, tablas ni migración estructural. Único procedure modificado en [stock.sql](../server/src/db/procedures/stock.sql):
@@ -127,13 +137,13 @@ Schema 002..005, seeds, manifest/install y baseline generados reflejan el mismo 
 
 Nueva [manual/007_wholesale_pricing.sql](../server/src/db/manual/007_wholesale_pricing.sql), numero libre verificado tras 001..006. Aplicada local/test segun operador al iniciar F10.2; agente no ejecuto migraciones/DDL. Gate real 19/19 aprobado en test loopback, sin verificacion productiva. No crea tablas, indices, FKs ni permisos; schema 003/004 y manifest/install mantienen orden. Baseline regenerado con tooling oficial; no sustituye la migracion.
 
-| Tabla | Columnas nuevas |
+| Tabla | Columnas agregadas originalmente por 007 (009 amplía businesses) |
 | --- | --- |
 | businesses | wholesale_enabled TINYINT(1) NOT NULL DEFAULT 0; wholesale_minimum_amount DECIMAL(18,2) NULL |
 | customers | pricing_tier ENUM(RETAIL,WHOLESALE) NOT NULL DEFAULT RETAIL; wholesale_since DATETIME NULL |
 | sales | pricing_type ENUM(RETAIL,WHOLESALE) NULL sin backfill. sp_create_sale inserta RETAIL para nuevas cabeceras; service valida/persiste WHOLESALE en la misma transaccion. |
 
-Checks en schema 005/manual 007: enabled 0/1, minimo null o positivo y obligatorio al habilitar; RETAIL exige since null y WHOLESALE exige fecha; Sale WHOLESALE exige Customer. ENUM limita valores. Historia Sales mantiene NULL; Customers existentes comienzan RETAIL/null. No se infiere clasificacion desde ventas previas. SQL directo fuera del backend no reemplaza validacion mayorista del service.
+Checks originales de manual 007 (ampliados por 009/schema 005): enabled 0/1, minimo null o positivo y obligatorio al habilitar; RETAIL exige since null y WHOLESALE exige fecha; Sale WHOLESALE exige Customer. ENUM limita valores. Historia Sales mantiene NULL; Customers existentes comienzan RETAIL/null. No se infiere clasificacion desde ventas previas. SQL directo fuera del backend no reemplaza validacion mayorista del service.
 
 Orden para DB existente compatible con 001..006:
 
@@ -143,7 +153,7 @@ Orden para DB existente compatible con 001..006:
 4. Desplegar backend F10.1 compatible antes de reanudar escrituras. No aplicar install/baseline/seed completos sobre esa DB.
 5. Gate autorizado ejecutado al iniciar F10.2: 19/19 aprobado en DB test loopback, nunca produccion. Config y casos: [evidencia](f10-1-wholesale-pricing-core-validation.md). Luego confirmar despliegue por ambiente.
 
-VITRUNO no se activa desde la migracion. Con business.update, PATCH /businesses/me permite true/50000 en el tenant autenticado. Alternativa separada [configure_wholesale_business.example.sql](../server/src/db/manual/configure_wholesale_business.example.sql): slug inicial NULL, UPDATE por slug unico activo, revision de fila y ROLLBACK por defecto. Requiere configurar/revisar manualmente; no se ejecuta automaticamente ni figura en manifest/install. No se verifico ni modifico configuracion real de VITRUNO.
+VITRUNO no se activa desde la migracion. Con business.update, PATCH /businesses/me permite true/50000 en el tenant autenticado. Alternativa separada actualizada para 009 [configure_wholesale_business.example.sql](../server/src/db/manual/configure_wholesale_business.example.sql): slug inicial NULL, UPDATE por slug unico activo, revision de fila y ROLLBACK por defecto. Requiere configurar/revisar manualmente; no se ejecuta automaticamente ni figura en manifest/install. No se verifico ni modifico configuracion real de VITRUNO.
 
 Cabecera Sales bloquea Customer por tenant despues de caja y antes de INSERT/FK; evita upgrades concurrentes de locks FK al promover desde cajas diferentes. Service reutiliza conexion, lee politica con lock compartido y productos ordenados FOR UPDATE. Fallos economicos revierten promocion y fecha. Cancelar/devolver no degrada. [Decision](decisions.md), [contrato](contracts.md).
 

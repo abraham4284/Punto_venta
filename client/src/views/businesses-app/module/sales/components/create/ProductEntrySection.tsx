@@ -109,7 +109,11 @@ export const ProductEntrySection = ({
             : customer.pricingTier === "WHOLESALE" ? <p><strong>Cliente mayorista.</strong> Precios mayoristas aplicados, sin mínimo de compra.</p>
             : pricing.qualifiesForPromotion ? <p className="text-emerald-700"><strong>Esta venta califica como mayorista.</strong> Al completarla, el cliente quedará habilitado como mayorista.</p>
             : !pricing.allItemsHaveWholesalePrice ? <p>Precio minorista: hay productos sin precio mayorista. El carrito completo no puede calificar.</p>
-            : <>
+            : business.wholesaleQualificationType === "QUANTITY" ? <>
+              <p>Cantidad mínima inicial: <strong>{business.wholesaleMinimumQuantity} unidades</strong></p>
+              <p>En carrito: {pricing.wholesaleCandidateQuantity} · Faltan: <strong>{pricing.quantityRemaining ?? 0} unidades</strong></p>
+              <p>Solo se suman productos vendidos por unidad (UNIT), aunque sean productos diferentes.</p>
+            </> : <>
               <p>Compra mayorista mínima: <strong>{formatSaleMoney(business.wholesaleMinimumAmount ?? 0)}</strong></p>
               <p>Acumulado candidato: {formatSaleMoney(pricing.wholesaleCandidate)} · Faltan: <strong>{formatSaleMoney(pricing.amountRemaining ?? 0)}</strong></p>
             </>}

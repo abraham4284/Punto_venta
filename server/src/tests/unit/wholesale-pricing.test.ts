@@ -26,7 +26,7 @@ import type { CustomerDbRow } from "@/modules/businesses-app/customers/types/ind
 import type { PublicCatalogProductDbRow } from "@/modules/storefront-app/catalog/types/catalog.types.js";
 
 const key = "00000000-0000-4000-8000-000000000001";
-let policy: { wholesale_enabled: number; wholesale_minimum_amount: number | null };
+let policy: { wholesale_enabled: number; wholesale_minimum_amount: number | null; wholesale_qualification_type: string; wholesale_minimum_quantity: number | null };
 let customer: { pricing_tier: "RETAIL" | "WHOLESALE"; is_active: number } | null;
 let product: { price_wholesale: number | null; unit_type: string } | null;
 let replay: boolean;
@@ -48,9 +48,115 @@ function publicRow(): PublicCatalogProductDbRow {
     price_cost: "PRIVATE", lastPurchaseCost: "PRIVATE", externalCost: "PRIVATE", margin: "PRIVATE" } as unknown as PublicCatalogProductDbRow;
 }
 
+describe("Configurable initial wholesale qualification", function qualification() {
+  function quantityPolicy() { policy.wholesale_qualification_type = "QUANTITY"; policy.wholesale_minimum_quantity = 3; }
+  it.each([1, 2, 3, 4])("counts %s UNIT against quantity threshold, ignoring amount", async function quantity(q) {
+    quantityPolicy(); policy.wholesale_minimum_amount = 1;
+    if (q < 3) await expect(createSaleService(payload(q))).rejects.toMatchObject({ code: "WHOLESALE_MINIMUM_NOT_REACHED" });
+    else { await createSaleService(payload(q)); expect(calls("UPDATE customers")).toHaveLength(1); }
+  });
+  it.each([49999, 50000, 60000])("amount threshold boundary %s ignores inactive quantity", async function amount(value) {
+    policy.wholesale_minimum_quantity = 100;
+    product!.price_wholesale = value;
+    const data = payload(1); data.subtotal = value; data.total = value; data.payments[0].amount = value;
+    data.items[0].unitPrice = value; data.items[0].total = value;
+    if (value < 50000) await expect(createSaleService(data)).rejects.toMatchObject({ code: "WHOLESALE_MINIMUM_NOT_REACHED" });
+    else { await createSaleService(data); expect(mocks.commit).toHaveBeenCalledOnce(); }
+  });
+  it.each(["AMOUNT", "QUANTITY"])("existing/manual WHOLESALE bypasses %s without rewriting since", async function existing(type) {
+    quantityPolicy(); policy.wholesale_qualification_type = type;
+    customer!.pricing_tier = "WHOLESALE";
+    await createSaleService(payload(1));
+    expect(calls("UPDATE sales")).toHaveLength(1); expect(calls("UPDATE customers")).toHaveLength(0);
+  });
+  it("adds UNIT quantities across products rather than counting lines", async function mixed() {
+    quantityPolicy(); const data = payload(3);
+    data.items = [{ ...data.items[0], quantity: 2, total: 20000 }, { ...data.items[0], idProduct: 6, quantity: 1, total: 10000 }];
+    await createSaleService(data); expect(calls("UPDATE customers")).toHaveLength(1);
+  });
+  it("does not count KG as UNIT, while existing WHOLESALE can buy measured goods", async function measured() {
+    quantityPolicy();
+    const original = mocks.query.getMockImplementation()!;
+    mocks.query.mockImplementation(async function byUnit(sql: string, params: number[]) {
+      if (sql.includes("FROM products")) return [[{ ...product, unit_type: params[1] === 6 ? "KG" : "UNIT" }]];
+      return original(sql, params);
+    });
+    const data = payload(3);
+    data.items = [{ ...data.items[0], quantity: 2, total: 20000 }, { ...data.items[0], idProduct: 6, quantity: 1, total: 10000 }];
+    await expect(createSaleService(data)).rejects.toMatchObject({ code: "WHOLESALE_MINIMUM_NOT_REACHED" });
+    customer!.pricing_tier = "WHOLESALE"; await createSaleService(data);
+    expect(calls("UPDATE customers")).toHaveLength(0);
+  });
+  it.each([null, 0, -1, 1.5, NaN, Infinity, 2147483648])("fails closed for stored quantity %s", async function invalid(q) {
+    quantityPolicy(); policy.wholesale_minimum_quantity = q;
+    await expect(createSaleService(payload())).rejects.toMatchObject({ code: "WHOLESALE_DISABLED" });
+    expect(calls("UPDATE customers")).toHaveLength(0);
+  });
+  it("fails closed for an unknown type instead of falling back to amount", async function unknown() {
+    policy.wholesale_qualification_type = "AMOUNT_OR_QUANTITY";
+    await expect(createSaleService(payload())).rejects.toMatchObject({ code: "WHOLESALE_DISABLED" });
+  });
+  it.each(["RETAIL", "WHOLESALE"] as const)("global disable also blocks quantity for %s", async function disabled(tier) {
+    quantityPolicy(); customer!.pricing_tier = tier; policy.wholesale_enabled = 0;
+    await expect(createSaleService(payload())).rejects.toMatchObject({ code: "WHOLESALE_DISABLED" });
+  });
+  it.each(["sp_create_sale_detail", "sp_sale_payment_create", "sp_delivery_create"])("quantity promotion rolls back after %s failure", async function rollback(stage) {
+    quantityPolicy(); failure = stage;
+    await expect(createSaleService({ ...payload(3), delivery: { recipientName: "Cliente", deliveryAddress: "Calle 123" } })).rejects.toThrow();
+    expect(mocks.rollback).toHaveBeenCalledOnce(); expect(mocks.commit).not.toHaveBeenCalled();
+  });
+  it("replay never reads quantity policy or promotes again", async function retry() {
+    quantityPolicy(); replay = true; policy.wholesale_minimum_quantity = 999;
+    expect((await createSaleService(payload(1))).idempotentReplay).toBe(true);
+    expect(calls("FROM businesses")).toHaveLength(0); expect(calls("UPDATE customers")).toHaveLength(0);
+  });
+  it("quantity promotion writes since once; subsequent existing-tier sale leaves it untouched", async function nextSale() {
+    quantityPolicy(); await createSaleService(payload(3));
+    expect(calls("UPDATE customers")).toHaveLength(1);
+    customer!.pricing_tier = "WHOLESALE";
+    await createSaleService(payload(1));
+    expect(calls("UPDATE customers")).toHaveLength(1);
+    expect(mocks.commit).toHaveBeenCalledTimes(2);
+  });
+  it("quantity qualification does not bypass price or quantity validation", async function guards() {
+    quantityPolicy(); product!.price_wholesale = null;
+    await expect(createSaleService(payload(3))).rejects.toMatchObject({ code: "WHOLESALE_PRICE_MISSING" });
+    product!.price_wholesale = 9999;
+    await expect(createSaleService(payload(3))).rejects.toMatchObject({ code: "WHOLESALE_PRICE_MISMATCH" });
+    product!.price_wholesale = 10000;
+    await expect(createSaleService(payload(3.5))).rejects.toMatchObject({ code: "WHOLESALE_INVALID_QUANTITY" });
+  });
+  it.each([null, 0, 1.2, 2147483648])("validates active quantity %s before DB", function validation(q) {
+    expect(updateBusinessSchema.safeParse({ wholesaleEnabled: true, wholesaleQualificationType: "QUANTITY", wholesaleMinimumQuantity: q, wholesaleMinimumAmount: 50000 }).success).toBe(false);
+  });
+  it("accepts quantity without amount and preserves inactive values when supplied", async function settings() {
+    const body = { wholesaleEnabled: true, wholesaleQualificationType: "QUANTITY" as const, wholesaleMinimumQuantity: 3, wholesaleMinimumAmount: null };
+    expect(updateBusinessSchema.parse(body)).toEqual(body);
+    policy.wholesale_qualification_type = "QUANTITY"; policy.wholesale_minimum_quantity = 3;
+    expect(await updateBusinessService(7, body)).toMatchObject({ wholesaleQualificationType: "QUANTITY", wholesaleMinimumQuantity: 3 });
+    expect(mocks.poolQuery).toHaveBeenLastCalledWith("CALL sp_update_business(?, ?, ?, ?, ?, ?, ?, ?, ?, ?)", [7, null, null, null, 0, null, 1, null, "QUANTITY", 3]);
+    expect((await getPublicCatalogService())?.pricing).toMatchObject({ wholesaleQualificationType: "QUANTITY", wholesaleMinimumQuantity: 3 });
+  });
+  it("preserves wholesale policy on unrelated partial business edits", async function partial() {
+    await updateBusinessService(7, { name: "Nuevo nombre" });
+    expect(mocks.poolQuery).toHaveBeenLastCalledWith("CALL sp_update_business(?, ?, ?, ?, ?, ?, ?, ?, ?, ?)", [7, "Nuevo nombre", null, null, 0, null, null, null, null, null]);
+    expect(updateBusinessSchema.safeParse({ wholesaleQualificationType: "QUANTITY" }).success).toBe(false);
+    expect(updateBusinessSchema.safeParse({ wholesaleEnabled: true, wholesaleQualificationType: "QUANTITY", wholesaleMinimumQuantity: 3, wholesaleMinimumAmount: -1 }).success).toBe(false);
+  });
+  it("migration preserves history, defaults old tenants to AMOUNT and replaces amount-only CHECK", function migration() {
+    const sql = readFileSync("src/db/manual/009_wholesale_qualification_policy.sql", "utf8");
+    expect(sql).toContain("DEFAULT 'AMOUNT'"); expect(sql).toContain("ADD COLUMN wholesale_minimum_quantity INT NULL");
+    expect(sql).toContain("DROP CHECK chk_business_wholesale"); expect(sql).toContain("DROP CONSTRAINT chk_business_wholesale");
+    expect(sql).not.toMatch(/UPDATE\s+(customers|sales|businesses)|ALTER TABLE (customers|sales)|CREATE TABLE|TRUNCATE|DELETE FROM/i);
+    const business = readFileSync("src/db/procedures/businesses.sql", "utf8");
+    expect(business).toContain("WHEN p_wholesale_enabled IS NULL THEN wholesale_qualification_type");
+    expect(business).toContain("p_wholesale_qualification_type IS NULL THEN wholesale_minimum_quantity");
+  });
+});
+
 beforeEach(function setup() {
   vi.resetAllMocks();
-  policy = { wholesale_enabled: 1, wholesale_minimum_amount: 50000 };
+  policy = { wholesale_enabled: 1, wholesale_minimum_amount: 50000, wholesale_qualification_type: "AMOUNT", wholesale_minimum_quantity: null };
   customer = { pricing_tier: "RETAIL", is_active: 1 };
   product = { price_wholesale: 10000, unit_type: "UNIT" }; replay = false; failure = null;
   mocks.getConnection.mockResolvedValue({ query: mocks.query, beginTransaction: mocks.begin, commit: mocks.commit, rollback: mocks.rollback, release: mocks.release });
@@ -208,12 +314,12 @@ describe("F10.1 contracts and SQL invariants, DB-free", function contracts() {
   it("business reads policy and settings reuse current tenant/procedure", async function settings() {
     expect(await getBusinessService(7)).toMatchObject({ wholesaleEnabled: true, wholesaleMinimumAmount: 50000 });
     await updateBusinessService(7, { wholesaleEnabled: false, wholesaleMinimumAmount: null });
-    expect(mocks.poolQuery).toHaveBeenLastCalledWith("CALL sp_update_business(?, ?, ?, ?, ?, ?, ?, ?)", [7, null, null, null, 0, null, 0, null]);
+    expect(mocks.poolQuery).toHaveBeenLastCalledWith("CALL sp_update_business(?, ?, ?, ?, ?, ?, ?, ?, ?, ?)", [7, null, null, null, 0, null, 0, null, null, null]);
   });
   it("public business includes real selected-tenant policy/defaults", async function publicPolicy() {
     expect(await getPublicCatalogService()).toMatchObject({ pricing: { wholesaleEnabled: true, wholesaleMinimumAmount: 50000 } });
     expect(mocks.poolQuery).toHaveBeenCalledWith("CALL sp_storefront_get_catalog(?)", ["selected-tenant"]);
-    policy = { wholesale_enabled: 0, wholesale_minimum_amount: null };
+    policy = { wholesale_enabled: 0, wholesale_minimum_amount: null, wholesale_qualification_type: "AMOUNT", wholesale_minimum_quantity: null };
     expect(await getPublicCatalogService()).toMatchObject({ pricing: { wholesaleEnabled: false, wholesaleMinimumAmount: null } });
   });
   it("list/detail expose price alias and wholesale price without private fields", async function publicPrices() {

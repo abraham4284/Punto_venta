@@ -1,4 +1,8 @@
+export type WholesaleQualificationType = "AMOUNT" | "QUANTITY";
+
 export interface BusinessDbRow {
+  wholesale_qualification_type: WholesaleQualificationType;
+  wholesale_minimum_quantity: number | null;
   wholesale_enabled: number;
   wholesale_minimum_amount: string | number | null;
   idBusiness: number;
@@ -13,6 +17,8 @@ export interface BusinessDbRow {
 }
 
 export interface BusinessResponse {
+  wholesaleQualificationType: WholesaleQualificationType;
+  wholesaleMinimumQuantity: number | null;
   wholesaleEnabled: boolean;
   wholesaleMinimumAmount: number | null;
   idBusiness: number;
@@ -27,6 +33,8 @@ export interface BusinessResponse {
 }
 
 export interface UpdateBusinessBody {
+  wholesaleQualificationType?: WholesaleQualificationType;
+  wholesaleMinimumQuantity?: number | null;
   wholesaleEnabled?: boolean;
   wholesaleMinimumAmount?: number | null;
   name?: string;

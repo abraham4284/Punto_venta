@@ -7,6 +7,8 @@ const emptyStringToNull = z.literal("").transform(() => null);
 export const businessFormSchema = z
   .object({
     wholesaleEnabled: z.boolean(),
+    wholesaleQualificationType: z.enum(["AMOUNT", "QUANTITY"]),
+    wholesaleMinimumQuantity: z.string().trim(),
     wholesaleMinimumAmount: z.string().trim(),
     name: z
       .string()
@@ -39,10 +41,18 @@ export const businessFormSchema = z
   })
   .strict()
   .superRefine((data, ctx) => {
-    if (!data.wholesaleEnabled) return;
     const text = data.wholesaleMinimumAmount;
-    if (!/^\d+(?:\.\d{1,2})?$/.test(text) || !new Decimal(text).gt(0) || new Decimal(text).gt("999999999999.99")) {
+    const amountRequired = data.wholesaleEnabled && data.wholesaleQualificationType === "AMOUNT";
+    if ((amountRequired || text !== "") && (!/^\d+(?:\.\d{1,2})?$/.test(text) || !new Decimal(text).gt(0) || new Decimal(text).gt("999999999999.99"))) {
       ctx.addIssue({ code: "custom", path: ["wholesaleMinimumAmount"], message: "Ingresá un mínimo mayor a cero, hasta 999999999999.99 y con máximo dos decimales." });
     }
+    const quantity = data.wholesaleMinimumQuantity;
+    const quantityRequired = data.wholesaleEnabled && data.wholesaleQualificationType === "QUANTITY";
+    if ((quantityRequired || quantity !== "") && (!/^[1-9]\d*$/.test(quantity) || !Number.isSafeInteger(Number(quantity)) || Number(quantity) > 2147483647)) {
+      ctx.addIssue({ code: "custom", path: ["wholesaleMinimumQuantity"], message: "Ingresá una cantidad entera entre 1 y 2147483647." });
+    }
   })
-  .transform((data) => ({ ...data, wholesaleMinimumAmount: data.wholesaleEnabled ? new Decimal(data.wholesaleMinimumAmount).toNumber() : null }));
+  .transform((data) => ({ ...data,
+    wholesaleMinimumAmount: data.wholesaleMinimumAmount === "" ? null : new Decimal(data.wholesaleMinimumAmount).toNumber(),
+    wholesaleMinimumQuantity: data.wholesaleMinimumQuantity === "" ? null : Number(data.wholesaleMinimumQuantity),
+  }));
