@@ -27,6 +27,8 @@ Una venta sin cliente representa Consumidor Final, sin crear un cliente ficticio
 
 Customers v2 separa nombre/apellido y permite documento opcional; la identidad visible se deriva de ambos nombres. No existe `Customer.name` en su contrato actual.
 
+Cada negocio puede habilitar precios mayoristas y elegir una sola condición inicial para convertir un cliente minorista: importe mínimo a precios mayoristas antes de descuentos/envío (AMOUNT), o suma de cantidades de productos UNIT, aunque sean distintos (QUANTITY). Los clientes ya mayoristas, incluidos los configurados manualmente, no repiten ese mínimo. Se mantienen cliente/productos activos del negocio, precios mayoristas válidos y el switch global. La promoción se confirma junto con la venta y conserva historia y fecha. [Contrato y validación](wholesale-qualification-policy-validation.md).
+
 ## Planificado y fuera de alcance
 
 Orders Core implementa pedidos manuales internos a nivel DB/backend y Orders Admin F4 agrega listado, alta/edicion, detalle/historial y preparacion/cancelacion segun permisos. F5 implementa conversion backend de READY a venta y COMPLETED, con pagos/stock/entrega atomicos; F6 agrega checkout administrativo reducido con caja, pagos y metadata opcional de entrega, mas acceso a la venta vinculada segun permisos. No hay reserva de stock. Implementacion no implica despliegue ni QA visual certificado. Ver [roadmap](tasks.md).

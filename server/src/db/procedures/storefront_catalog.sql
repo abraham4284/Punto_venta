@@ -11,7 +11,9 @@ BEGIN
     b.logo_url,
     b.business_type,
     b.wholesale_enabled,
-    b.wholesale_minimum_amount
+    b.wholesale_minimum_amount,
+    b.wholesale_qualification_type,
+    b.wholesale_minimum_quantity
   FROM businesses b
   WHERE b.slug = p_business_slug
     AND b.is_active = 1

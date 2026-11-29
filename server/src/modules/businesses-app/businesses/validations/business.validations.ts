@@ -5,6 +5,8 @@ const emptyStringToNull = z.literal("").transform(() => null);
 export const updateBusinessSchema = z
   .object({
     wholesaleEnabled: z.boolean().optional(),
+    wholesaleQualificationType: z.enum(["AMOUNT", "QUANTITY"]).optional(),
+    wholesaleMinimumQuantity: z.number().int().positive().safe().max(2147483647).nullable().optional(),
     wholesaleMinimumAmount: z.number().positive().max(999999999999.99).multipleOf(0.01).nullable().optional(),
     name: z
       .string()
@@ -40,11 +42,20 @@ export const updateBusinessSchema = z
   })
   .strict()
   .superRefine(function validateWholesalePolicy(data, ctx) {
+    const modern = data.wholesaleQualificationType !== undefined || data.wholesaleMinimumQuantity !== undefined;
+    if (modern) {
+      for (const field of ["wholesaleEnabled", "wholesaleQualificationType", "wholesaleMinimumAmount", "wholesaleMinimumQuantity"] as const) {
+        if (data[field] === undefined) ctx.addIssue({ code: "custom", path: [field], message: "Enviar la politica mayorista completa" });
+      }
+    }
     if ((data.wholesaleEnabled !== undefined) !== (data.wholesaleMinimumAmount !== undefined)) {
       ctx.addIssue({ code: "custom", path: ["wholesaleMinimumAmount"], message: "Enviar wholesaleEnabled y wholesaleMinimumAmount juntos" });
     }
-    if (data.wholesaleEnabled === true && data.wholesaleMinimumAmount == null) {
+    if (data.wholesaleEnabled === true && (data.wholesaleQualificationType ?? "AMOUNT") === "AMOUNT" && data.wholesaleMinimumAmount == null) {
       ctx.addIssue({ code: "custom", path: ["wholesaleMinimumAmount"], message: "El minimo mayorista habilitado debe ser positivo" });
+    }
+    if (data.wholesaleEnabled === true && data.wholesaleQualificationType === "QUANTITY" && data.wholesaleMinimumQuantity == null) {
+      ctx.addIssue({ code: "custom", path: ["wholesaleMinimumQuantity"], message: "La cantidad minima mayorista debe ser un entero positivo" });
     }
   })
   .refine((data) => Object.keys(data).length > 0, {

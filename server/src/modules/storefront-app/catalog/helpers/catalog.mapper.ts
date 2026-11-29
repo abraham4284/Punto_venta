@@ -40,6 +40,8 @@ export function mapPublicCatalogBusiness(
     pricing: {
       wholesaleEnabled: Boolean(row.wholesale_enabled),
       wholesaleMinimumAmount: row.wholesale_minimum_amount == null ? null : Number(row.wholesale_minimum_amount),
+      wholesaleQualificationType: row.wholesale_qualification_type,
+      wholesaleMinimumQuantity: row.wholesale_minimum_quantity == null ? null : Number(row.wholesale_minimum_quantity),
     },
   };
 }

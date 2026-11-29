@@ -91,8 +91,11 @@ export const BusinessProfileCard = ({ business, onEdit, canEdit = true }: Props)
         <section className="space-y-2 rounded-lg border p-4 md:col-span-3" aria-label="Precios mayoristas">
           <h3 className="font-semibold">Precios mayoristas</h3>
           <Badge variant={business.wholesaleEnabled ? "default" : "secondary"}>{business.wholesaleEnabled ? "Activados" : "Desactivados"}</Badge>
-          {business.wholesaleEnabled && business.wholesaleMinimumAmount != null && <p className="text-sm">Compra mínima inicial: <strong>{formatCurrency(business.wholesaleMinimumAmount)}</strong></p>}
-          <p className="text-sm text-muted-foreground">El mínimo se exige una sola vez al cliente y aplica a todas las categorías.</p>
+          {business.wholesaleEnabled && <>
+            <p className="text-sm">Condición inicial: <strong>{business.wholesaleQualificationType === "QUANTITY" ? "Cantidad mínima de unidades" : "Compra mínima por importe"}</strong></p>
+            <p className="text-sm">Mínimo: <strong>{business.wholesaleQualificationType === "QUANTITY" ? `${business.wholesaleMinimumQuantity} unidades` : formatCurrency(business.wholesaleMinimumAmount ?? 0)}</strong></p>
+          </>}
+          <p className="text-sm text-muted-foreground">La condición se exige solo para convertir un cliente minorista. Los clientes mayoristas existentes no vuelven a cumplir el mínimo.</p>
         </section>
       </CardContent>
     </Card>
