@@ -23,7 +23,7 @@ router.get(
   getAdvancedStockInventoryController,
 );
 router.get("/stock/export-data", requireAuth, requirePermission("stock.view"), getStockInventoryExportController);
-router.get("/stock/category-options", requireAuth, requirePermission("stock.view"), getStockCategoryOptionsController);
+router.get("/stock/category-options", requireAuth, requirePermission("stock.view", "stock.view_critical"), getStockCategoryOptionsController);
 router.get(
   "/stock/report/critical",
   requireAuth,

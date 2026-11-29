@@ -177,5 +177,13 @@ export const criticalStockReportQuerySchema = z
       }).optional(),
     ),
     maxQuantity: optionalQuantity,
+    minQuantity: optionalQuantity,
+    categoryIds: categoryIdsSchema,
   })
-  .strict();
+  .strict()
+  .refine(function validCriticalQuantityRange(data) {
+    return data.minQuantity === undefined || data.maxQuantity === undefined || data.minQuantity <= data.maxQuantity;
+  }, {
+    path: ["minQuantity"],
+    message: "La cantidad minima no puede ser mayor a la cantidad maxima",
+  });

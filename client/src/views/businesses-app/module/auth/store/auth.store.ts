@@ -1,4 +1,5 @@
 import { create } from "zustand";
+import { useRestockCartStore } from "../../stock/store/restockCart.store";
 import type { AxiosError } from "axios";
 import type { ApiMessageResponse } from "@/api/axios.response.type";
 import {
@@ -48,6 +49,7 @@ const clearLegacyBusinessToken = (): void => {
 const clearBusinessStores = (): void => {
   clearLegacyBusinessToken();
   usePurchaseCartStore.getState().clearCart();
+  useRestockCartStore.getState().reset();
   useBusinessSubscriptionStore.getState().clearSubscription();
 };
 

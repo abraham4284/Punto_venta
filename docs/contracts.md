@@ -62,7 +62,7 @@ En Productos, imprimir seleccionados usa únicamente `ids`. Imprimir todos los f
 
 ## INV-CAT-P1 — Inventario administrativo
 
-Estas rutas requieren sesión BUSINESS y `stock.view`. El negocio proviene de la sesión. `GET /api/stock/advanced-search` conserva `data: { stock, pagination }`, con `page` por defecto 1 y `limit` por defecto 15 (máximo 100).
+Listado y exportación requieren sesión BUSINESS y `stock.view`. Las opciones de categorías admiten `stock.view` o `stock.view_critical`. El negocio proviene de la sesión. `GET /api/stock/advanced-search` conserva `data: { stock, pagination }`, con `page` por defecto 1 y `limit` por defecto 15 (máximo 100).
 
 Listado y `GET /api/stock/export-data` aceptan `search` (nombre o código), `idDeposit`, `quantity`, `minQuantity`, `maxQuantity`, `alertStatus` (`OK`, `LOW` o `ZERO`) y el nuevo `categoryIds`. Por ejemplo, `GET /api/stock/export-data?categoryIds=2,5,8&idDeposit=4&alertStatus=LOW`. `categoryIds` es un único valor CSV de 1 a 30 enteros positivos seguros de JavaScript, en decimal sin ceros iniciales, espacios ni repetidos. Omitirlo selecciona todas las categorías. Los IDs se combinan con OR y el resto de los filtros con AND. Una lista vacía o inválida, un parámetro desconocido o `page`/`limit` en exportación devuelve 400 con el envelope de validación vigente.
 
@@ -70,7 +70,15 @@ Exportación devuelve `{ status: true, message, data: { stock, totalRecords } }`
 
 Ambas rutas ordenan por nombre de producto, nombre de depósito e `idStock`. Devuelven una fila por existencia registrada, incluyendo cantidades cero y productos o depósitos inactivos si pasan los demás filtros. Omitir `idDeposit` incluye todos los depósitos del negocio con existencias registradas.
 
-`GET /api/stock/category-options` acepta la query vacía y devuelve `{ status: true, message, data: [{ idProductCategory, name }] }`, incluidas categorías inactivas del negocio para filtrar existencias históricas. `SELLER` tiene `stock.view` en el seed y carece de `categories.view`. La ruta de opciones usa el permiso efectivo de Stock y la matriz de permisos permanece intacta. [Validación INV-CAT-P1](inv-cat-p1-validation.md).
+`GET /api/stock/category-options` acepta la query vacía y devuelve `{ status: true, message, data: [{ idProductCategory, name }] }`, incluidas categorías inactivas del negocio para filtrar existencias históricas. `SELLER` tiene `stock.view` en el seed y carece de `categories.view`. La ruta admite los permisos efectivos de Stock o Reposición sin conceder acceso al inventario completo; la matriz de permisos permanece intacta. [Validación INV-CAT-P1](inv-cat-p1-validation.md).
+
+### Reposición 2.0
+
+`GET /api/stock/report/critical` conserva sesión BUSINESS, `stock.view_critical` y envelope `{ status, message, data: CriticalStockReportResponse[] }`. Admite `search` (nombre/código, trim, máximo 160), `idDeposit`, `alertStatus` (`CRITICAL_ZERO`, `CRITICAL_LOW`, `CRITICAL_EQUAL`), `minQuantity`, `maxQuantity` y `categoryIds` con el mismo CSV estricto de 1..30 IDs de Stock. Rango no negativo e inclusivo; mínimo mayor a máximo o campos desconocidos generan 400. Omitir filtros conserva el reporte crítico completo sin paginación. Categorías se combinan con OR; restantes filtros con AND. Solo existencias de productos y depósitos activos, con cantidad menor o igual al mínimo; no crea filas para productos sin existencia registrada.
+
+Cada fila conserva campos anteriores (incluido `imageUrl`) y agrega `idProductCategory: number | null`, `categoryName: string | null`. Joins y filtros se limitan al negocio autenticado. Una categoría ajena no habilita datos de otro negocio. `CRITICAL_ZERO` sigue teniendo precedencia sobre `CRITICAL_EQUAL` cuando ambos valores son cero.
+
+El carrito de reposición es local a la sesión de pestaña y no tiene API ni tablas. Es independiente de filtros, selección temporal y PurchaseCart. Deduplica por producto/depósito, conserva snapshots al agregar y no suma ni reemplaza cantidades ya editadas. Imprime todo el carrito mediante el diálogo del navegador, con espera acotada de imágenes. [Implementación y validación](restock-v2-validation.md).
 
 ## T1 — Transferencia múltiple de stock
 

@@ -78,17 +78,22 @@ export const createInitialStockRequest = (
 
 export const getCriticalStockReportRequest = (
   filters: CriticalStockReportFilters,
+  signal?: AbortSignal,
 ): Promise<AxiosResponse<ApiResponse<CriticalStockReportResponse[]>>> => {
   const params = new URLSearchParams();
 
   appendParam(params, "maxQuantity", filters.maxQuantity);
+  appendParam(params, "minQuantity", filters.minQuantity);
+  const ids = [...new Set(filters.categoryIds)];
+  if (ids.length > STOCK_CATEGORY_LIMIT || ids.some((id) => !Number.isSafeInteger(id) || id <= 0)) throw new RangeError("Seleccioná hasta 30 categorías válidas.");
+  if (ids.length) params.set("categoryIds", ids.join(","));
   appendParam(params, "idDeposit", filters.idDeposit);
   appendParam(params, "search", filters.search?.trim());
   appendParam(params, "alertStatus", filters.alertStatus);
 
   const query = params.toString();
 
-  return axios.get(`/stock/report/critical${query ? `?${query}` : ""}`);
+  return axios.get(`/stock/report/critical${query ? `?${query}` : ""}`, { signal, timeout: 30_000 });
 };
 
 export const getStockByProductAndDepositRequest = (
