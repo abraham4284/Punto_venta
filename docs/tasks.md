@@ -1,7 +1,10 @@
 # Roadmap operativo
 
+- [x] Catálogo público unitType — extensión aditiva en listado/detalle, tipado canónico y pruebas DB-free aprobadas. Sin cambio de firma, schema ni migración. [Evidencias](storefront-unit-type-validation.md).
+- [ ] Catálogo público unitType — reimportar storefront_catalog.sql y desplegar backend compatible en Local, Test/QA y Producción con autorización; ejecutar gate/smoke real. Cambio nuevo, no cubierto por la sincronización anterior.
+
 - [x] Política mayorista AMOUNT/QUANTITY — implementación y rollout promovidos en dev/qa/master y producción desplegada; migración 009 y procedures sincronizados en Local, Test/QA y Producción según confirmación del operador. [Evidencias](wholesale-qualification-policy-validation.md).
-- [ ] Política mayorista — ejecutar gate ampliado HTTP/MySQL y smoke autenticado; adaptar consumidor externo catalogo-web por separado.
+- [ ] Política mayorista — ejecutar gate ampliado HTTP/MySQL y smoke autenticado; adaptar consumidor externo catalogo-web a wholesaleQualificationType, wholesaleMinimumQuantity y unitType por separado.
 
 - [x] Reposición 2.0 — implementación y rollout desplegados; procedure crítico de siete parámetros sincronizado en Local, Test/QA y Producción según confirmación del operador. [Evidencias](restock-v2-validation.md).
 - [ ] Reposición 2.0 — smoke HTTP/MySQL, fotos CDN real, impresión física A4 y Safari/Firefox pendientes.

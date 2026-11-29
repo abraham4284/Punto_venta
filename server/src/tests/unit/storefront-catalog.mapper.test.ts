@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { mapPublicCatalogProductListItem } from "@/modules/storefront-app/catalog/helpers/catalog.mapper.js";
+import { mapPublicCatalogProductDetail, mapPublicCatalogProductListItem } from "@/modules/storefront-app/catalog/helpers/catalog.mapper.js";
 import type { PublicCatalogProductDbRow } from "@/modules/storefront-app/catalog/types/catalog.types.js";
 import type { ProductSaleModeDb } from "@/shared/product-sale-mode.js";
 
@@ -13,6 +13,7 @@ function createProductRow(
     name: "Producto publico",
     slug: "producto-publico",
     description: "Descripcion publica",
+    unit_type: "UNIT",
     price_sale: "1500.00",
     image_url: "https://example.com/product.jpg",
     sale_mode: saleMode,
@@ -26,6 +27,13 @@ function createProductRow(
 }
 
 describe("public catalog product mapper", function publicCatalogMapperSuite() {
+  it.each(["UNIT", "KG", "GRAM", "LITER", "METER"] as const)("preserves canonical %s in list and detail", function units(unit_type) {
+    const row = { ...createProductRow("2.50"), unit_type };
+    const list = mapPublicCatalogProductListItem(row);
+    const detail = mapPublicCatalogProductDetail(row, []);
+    expect(list.unitType).toBe(unit_type);
+    expect(detail.unitType).toBe(list.unitType);
+  });
   it("maps stock products with positive aggregate stock as in stock", function testPositiveStock() {
     const product = mapPublicCatalogProductListItem(createProductRow("2.50"));
 

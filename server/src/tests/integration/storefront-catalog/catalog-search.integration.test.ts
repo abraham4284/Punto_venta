@@ -3,6 +3,7 @@ import { readFileSync } from "node:fs";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import request from "supertest";
 import type { RowDataPacket } from "mysql2";
+import type { ProductUnitType } from "@/modules/businesses-app/products/types/index.js";
 import { pool } from "@/db/db.js";
 import { publicCatalogConfig } from "@/config/public-catalog.config.js";
 import { getTestApp } from "@/tests/helpers/test-app.helper.js";
@@ -34,8 +35,8 @@ async function assertTestConnection(): Promise<void> {
 async function category(name: string, slug: string, business = idBusiness, active = 1): Promise<number> {
   return executeInsert("INSERT INTO product_categories (idBusiness,name,slug,is_active) VALUES (?,?,?,?)", [business, name, slug, active]);
 }
-async function product(name: string, idCategory: number, description: string | null = null, business = idBusiness, active = 1): Promise<number> {
-  const id = await executeInsert("INSERT INTO products (idBusiness,idProductCategory,name,slug,description,price_cost,price_sale,is_active) VALUES (?,?,?,?,?,123,15000,?)", [business, idCategory, name, randomUUID(), description, active]);
+async function product(name: string, idCategory: number, description: string | null = null, business = idBusiness, active = 1, unitType: ProductUnitType = "UNIT"): Promise<number> {
+  const id = await executeInsert("INSERT INTO products (idBusiness,idProductCategory,name,slug,description,price_cost,price_sale,is_active,unit_type) VALUES (?,?,?,?,?,123,15000,?,?)", [business, idCategory, name, randomUUID(), description, active, unitType]);
   if (business === idBusiness && active === 1) products.push(id);
   return id;
 }
@@ -178,7 +179,7 @@ describe("catalog search and global stock HTTP/DB gate — explicit authorizatio
   });
   it("preserves the public DTO without costs or private fields", async function privacy() {
     const result = await search({ search: "auriculares" });
-    expect(Object.keys(result.items[0]).sort()).toEqual(["idProduct", "name", "slug", "description", "price", "priceSale", "priceWholesale", "imageUrl", "category", "saleMode", "availabilityStatus", "availabilityNote", "stockAvailable", "secondaryImageUrl"].sort());
+    expect(Object.keys(result.items[0]).sort()).toEqual(["idProduct", "name", "slug", "description", "unitType", "price", "priceSale", "priceWholesale", "imageUrl", "category", "saleMode", "availabilityStatus", "availabilityNote", "stockAvailable", "secondaryImageUrl"].sort());
     expect(JSON.stringify(result)).not.toMatch(/price_cost|priceCost|supplier|margin|internal_notes/);
   });
 
@@ -290,4 +291,22 @@ describe("catalog search and global stock HTTP/DB gate — explicit authorizatio
       await expectAvailability(id, 7, "in_stock");
     });
   });
+  it.each(["UNIT", "KG"] as const)("returns canonical %s with list/detail parity", async function unitProjection(unitType) {
+    const name = `unit-projection-${unitType}-${tag}`;
+    const idProduct = await product(name, auriculares, null, idBusiness, 1, unitType);
+    const list = await search({ search: name });
+    const item = list.items.find(function match(row) { return row.idProduct === idProduct; });
+    expect(item).toBeDefined();
+    expect(item!.unitType).toBe(unitType);
+    const response = await request(getTestApp()).get(`/api/public/catalog/products/${item!.slug}`);
+    expect(response.status, response.text).toBe(200);
+    const detail = response.body.data as PublicCatalogProductDetail;
+    expect(detail.unitType).toBe(item!.unitType);
+    for (const row of [item, detail]) {
+      expect(row).not.toHaveProperty("priceCost");
+      expect(row).not.toHaveProperty("idDeposit");
+      expect(row).not.toHaveProperty("depositName");
+    }
+  });
+
 });
