@@ -1,5 +1,7 @@
 # Estado vigente de Cajora
 
+Al 2026-11-29, Reposición 2.0 implementada sobre `9718c51` en `dev`: filtros explícitos por producto/código, categorías, depósito, estado crítico y rango; carrito independiente de Compras con snapshots y cantidades editables, persistido en sessionStorage por negocio/usuario; impresión A4 con fotos y fallback acotado. [Validaciones y límites](restock-v2-validation.md). Pendiente reimportar `sp_get_critical_stock_report` de siete parámetros y ejecutar smoke autorizado por ambiente; no se aplicó SQL.
+
 Al 2026-11-25, calendario comercial corregido sobre `2644ce6` en `dev`. El operador confirma DATETIME en hora argentina. Historial de Ventas/Compras usa fin exclusivo y Dashboard comparte límites comerciales. Lecturas y presentación afectadas usan `America/Argentina/Tucuman`. 347 tests backend, 29 frontend, builds/typecheck y baseline aprobados. SQL y gate real pendientes. [Evidencias](sales-dashboard-business-date-validation.md).
 
 Pulido visual sobre `dfa31f9` en `dev`. Etiquetas y consulta F8 muestran Minorista/Mayorista con jerarquía equivalente y acentos VITRUNO. F8 oculta precios mayoristas ausentes y comparte el formato ARS de las etiquetas. 59 pruebas, build, lint acotado y QA con fixtures responsive aprobados. [Evidencias](product-price-labels-validation.md).
@@ -8,7 +10,7 @@ Al 2026-11-22, etiquetas de precios implementadas sobre `c9d7926` en `dev`. Prod
 
 Al 2026-11-18, gestión manual de condición comercial en Clientes implementada sobre `dbb1a31` en `dev`. Minorista sigue siendo el default y el paso de Mayorista a Minorista requiere confirmación en la UI. Sales conserva el mínimo inicial y la promoción automática. Reimportación de procedures y gate MySQL/HTTP pendientes. [Evidencias](customer-manual-pricing-tier-validation.md).
 
-Revisado: 2026-11-25. Rama inspeccionada: `dev`.
+Revisado: 2026-11-29. Rama inspeccionada: `dev`.
 
 INV-CAT-P2 implementada sobre `32372cb`. Stock permite aplicar un filtro multicategoría y preparar una planilla A4 con fotos y espacio de conteo físico para todas las filas coincidentes por depósito. Smoke autenticado e impresión con imágenes reales de QA pendientes. [Evidencias](inv-cat-p2-validation.md).
 

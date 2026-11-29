@@ -536,9 +536,11 @@ DELIMITER $$
 CREATE PROCEDURE sp_get_critical_stock_report(
   IN p_idBusiness INT,
   IN p_idDeposit INT,
-  IN p_searchProduct VARCHAR(100) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci,
+  IN p_searchProduct VARCHAR(160) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci,
   IN p_alertStatus VARCHAR(30) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci,
-  IN p_maxQuantity DECIMAL(18,2)
+  IN p_maxQuantity DECIMAL(18,2),
+  IN p_minQuantity DECIMAL(18,2),
+  IN p_categoryIds JSON
 )
 BEGIN
   SELECT *
@@ -547,6 +549,8 @@ BEGIN
       s.idStock,
       s.idBusiness,
       s.idProduct,
+      pc.idProductCategory,
+      pc.name AS category_name,
       p.name AS product_name,
       p.barcode,
       p.image_url AS image_url,
@@ -573,10 +577,19 @@ BEGIN
     INNER JOIN deposits d
       ON d.idDeposit = s.idDeposit
       AND d.idBusiness = s.idBusiness
+    LEFT JOIN product_categories pc
+      ON pc.idProductCategory = p.idProductCategory
+      AND pc.idBusiness = p.idBusiness
     WHERE s.idBusiness = p_idBusiness
       AND p.is_active = 1
       AND d.is_active = 1
       AND s.quantity <= p.stock_min
+      AND (p_minQuantity IS NULL OR s.quantity >= p_minQuantity)
+      AND (p_categoryIds IS NULL OR EXISTS (
+        SELECT 1 FROM JSON_TABLE(COALESCE(p_categoryIds, JSON_ARRAY()), '$[*]'
+          COLUMNS(id BIGINT PATH '$')) AS selected_category
+        WHERE selected_category.id = pc.idProductCategory
+      ))
       AND (p_maxQuantity IS NULL OR s.quantity <= p_maxQuantity)
       AND (p_idDeposit IS NULL OR s.idDeposit = p_idDeposit)
       AND (

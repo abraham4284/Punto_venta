@@ -198,3 +198,67 @@ describe("Inventory SQL source", function sql() {
     expect(exported).not.toMatch(/priceCost|priceSale|OFFSET/);
   });
 });
+
+describe("Restock v2 report", function restock() {
+  const path = "/api/stock/report/critical";
+  const cases: [Record<string, string | number>, (string | number | null)[]][] = [
+    [{}, [7, null, null, null, null, null, null]],
+    [{ search: "  perfume  " }, [7, null, "perfume", null, null, null, null]],
+    [{ idDeposit: 4 }, [7, 4, null, null, null, null, null]],
+    [{ categoryIds: "2" }, [7, null, null, null, null, null, "[2]"]],
+    [{ categoryIds: "2,3" }, [7, null, null, null, null, null, "[2,3]"]],
+    [{ minQuantity: 0 }, [7, null, null, null, null, 0, null]],
+    [{ maxQuantity: 4 }, [7, null, null, null, 4, null, null]],
+    [{ minQuantity: 1, maxQuantity: 4 }, [7, null, null, null, 4, 1, null]],
+    ...["CRITICAL_ZERO", "CRITICAL_LOW", "CRITICAL_EQUAL"].map(function statusCase(alertStatus): [Record<string, string>, (string | number | null)[]] {
+      return [{ alertStatus }, [7, null, null, alertStatus, null, null, null]];
+    }),
+    [{ categoryIds: "2,8", idDeposit: 3, alertStatus: "CRITICAL_EQUAL", minQuantity: 2, maxQuantity: 5 }, [7, 3, null, "CRITICAL_EQUAL", 5, 2, "[2,8]"]],
+  ];
+  it.each(cases)("binds authenticated tenant and filters %j", async function binds(filters, params) {
+    query.mockResolvedValue([[[]]]);
+    expect((await get(path).query(filters as Record<string, unknown>)).status).toBe(200);
+    expect(query).toHaveBeenCalledExactlyOnceWith("CALL sp_get_critical_stock_report(?, ?, ?, ?, ?, ?, ?)", params);
+  });
+  it.each([
+    { minQuantity: 5, maxQuantity: 4 }, { minQuantity: -1 }, { maxQuantity: "NaN" },
+    { categoryIds: "2,2" }, { categoryIds: "0" }, { categoryIds: "1.5" },
+    { categoryIds: "9007199254740992" }, { categoryIds: Array.from({ length: 31 }, (_, i) => i + 1).join(",") },
+    { search: "x".repeat(161) }, { idBusiness: 8 }, { alertStatus: "OK" },
+  ])("rejects invalid filters before DB %j", async function invalid(filters) {
+    expect((await get(path).query(filters)).status).toBe(400);
+    expect(query).not.toHaveBeenCalled();
+  });
+  it("returns category, image and numeric stock snapshot fields", async function dto() {
+    query.mockResolvedValue([[[{ idStock: 1, idBusiness: 7, idProduct: 4, idProductCategory: 2,
+      category_name: "Perfumería", product_name: "Perfume", barcode: null, image_url: "https://example.test/photo.webp",
+      unit_type: "UNIT", price_cost: "2.50", idDeposit: 3, deposit_name: "Local", quantity: "0.00", stock_min: "4.00",
+      alert_status: "CRITICAL_ZERO", alert_message: "Sin stock" }]]]);
+    expect((await get(path)).body.data[0]).toMatchObject({ idBusiness: 7, idProductCategory: 2,
+      categoryName: "Perfumería", imageUrl: "https://example.test/photo.webp", quantity: 0, stockMin: 4, priceCost: 2.5 });
+  });
+  it("requires stock.view_critical and authentication", async function permission() {
+    expect((await request(app).get(path)).status).toBe(401);
+    hasPermission.mockResolvedValue(false);
+    expect((await get(path)).status).toBe(403);
+    expect(query).not.toHaveBeenCalled();
+  });
+  it("lets a critical-stock reader load category options without granting stock.view", async function categories() {
+    hasPermission.mockImplementation(async (_business, _user, permission) => permission === "stock.view_critical");
+    query.mockResolvedValue([[{ idProductCategory: 2, name: "Perfumería" }]]);
+    expect((await get(categoryOptions)).status).toBe(200);
+    expect(query.mock.calls[0][1]).toEqual([7]);
+    expect((await get(list)).status).toBe(403);
+  });
+  it("retains active/critical predicates and tenant-safe category matching", function source() {
+    const sql = readFileSync(new URL("../../db/procedures/stock.sql", import.meta.url), "utf8")
+      .split("CREATE PROCEDURE sp_get_critical_stock_report(")[1];
+    for (const predicate of ["WHERE s.idBusiness = p_idBusiness", "p.idBusiness = s.idBusiness", "d.idBusiness = s.idBusiness",
+      "pc.idBusiness = p.idBusiness", "p.is_active = 1", "d.is_active = 1", "s.quantity <= p.stock_min",
+      "s.quantity >= p_minQuantity", "s.quantity <= p_maxQuantity", "selected_category.id = pc.idProductCategory",
+      "WHEN s.quantity = 0 THEN 'CRITICAL_ZERO'", "WHEN s.quantity > 0 AND s.quantity < p.stock_min THEN 'CRITICAL_LOW'",
+      "WHEN s.quantity = p.stock_min THEN 'CRITICAL_EQUAL'", "p.image_url AS image_url", "pc.name AS category_name"]) expect(sql).toContain(predicate);
+    expect(sql).toContain("p_searchProduct VARCHAR(160)");
+    expect(sql).toContain("IN p_categoryIds JSON");
+  });
+});

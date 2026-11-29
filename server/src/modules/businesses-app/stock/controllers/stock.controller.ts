@@ -210,6 +210,8 @@ export async function getCriticalStockReportController(
     const filters = criticalStockReportQuerySchema.parse(req.query);
     const result = await getCriticalStockReportService({
       idBusiness: req.user!.idBusiness,
+      minQuantity: filters.minQuantity ?? null,
+      categoryIds: filters.categoryIds,
       maxQuantity: filters.maxQuantity ?? null,
       idDeposit: filters.idDeposit ?? null,
       searchProduct: filters.search ?? null,

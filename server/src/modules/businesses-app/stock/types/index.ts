@@ -138,6 +138,8 @@ export type CriticalStockAlertStatus =
   | "CRITICAL_EQUAL";
 
 export interface CriticalStockReportRow {
+  idProductCategory: number | null;
+  category_name: string | null;
   idStock: number;
   idBusiness: number;
   idProduct: number;
@@ -155,6 +157,8 @@ export interface CriticalStockReportRow {
 }
 
 export interface CriticalStockReportResponse {
+  idProductCategory: number | null;
+  categoryName: string | null;
   idStock: number;
   idBusiness: number;
   idProduct: number;
@@ -172,6 +176,8 @@ export interface CriticalStockReportResponse {
 }
 
 export interface CriticalStockReportFilters {
+  minQuantity?: number | null;
+  categoryIds?: number[];
   idBusiness: number;
   maxQuantity?: number | null;
   idDeposit?: number | null;

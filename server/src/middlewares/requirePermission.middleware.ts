@@ -1,7 +1,7 @@
 import type { NextFunction, Request, Response } from "express";
 import { userHasPermissionService } from "@/modules/businesses-app/permissions/services/permissions.service.js";
 
-export function requirePermission(permissionCode: string) {
+export function requirePermission(permissionCode: string, ...alternatives: string[]) {
   return async function requirePermissionMiddleware(
     req: Request,
     res: Response,
@@ -31,7 +31,12 @@ export function requirePermission(permissionCode: string) {
         permissionCode,
       );
 
-      if (!hasPermission) {
+      let allowed = hasPermission;
+      for (const alternative of alternatives) {
+        if (allowed) break;
+        allowed = await userHasPermissionService(req.user.idBusiness, req.user.idUser, alternative);
+      }
+      if (!allowed) {
         res.status(403).json({
           status: false,
           code: "BUSINESS_PERMISSION_REQUIRED",

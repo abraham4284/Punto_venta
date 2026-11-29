@@ -1,6 +1,8 @@
 # Roadmap operativo
 
-Revisado: 2026-11-25. `[x]` indica fase cerrada con el alcance de validacion indicado, no certificacion de produccion. Estado tecnico y limites: [project-state](project-state.md).
+- [ ] Reposición 2.0 — Filtros multicategoría/rango en backend, carrito acumulable por sesión y PDF con imágenes implementados. Validación sin DB y QA con fixtures aprobadas; reimportación del procedure y smoke HTTP/MySQL pendientes por ambiente. [Evidencias](restock-v2-validation.md).
+
+Revisado: 2026-11-29. `[x]` indica fase cerrada con el alcance de validacion indicado, no certificacion de produccion. Estado tecnico y limites: [project-state](project-state.md).
 
 - [ ] Calendario comercial de Ventas, Compras y Dashboard implementado y validado sin DB. Pendiente reimportar los tres archivos de procedures y ejecutar el gate HTTP/MySQL autorizado. [Evidencias](sales-dashboard-business-date-validation.md).
 
