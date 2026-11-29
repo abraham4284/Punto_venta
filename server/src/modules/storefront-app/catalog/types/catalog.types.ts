@@ -1,4 +1,5 @@
 import type { RowDataPacket } from "mysql2";
+import type { ProductUnitType } from "@/modules/businesses-app/products/types/index.js";
 import type { ProductRichContent } from "@/shared/product-rich-content.js";
 import type {
   ProductSaleMode,
@@ -39,6 +40,7 @@ export interface PublicCatalogCategory {
 }
 
 export interface PublicCatalogProductDbRow extends RowDataPacket {
+  unit_type: ProductUnitType;
   idProduct: number;
   name: string;
   slug: string;
@@ -75,6 +77,7 @@ export interface PublicCatalogProductImage {
 }
 
 export interface PublicCatalogProductBase {
+  unitType: ProductUnitType;
   idProduct: number;
   name: string;
   slug: string;
