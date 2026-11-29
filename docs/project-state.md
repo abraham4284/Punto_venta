@@ -1,6 +1,8 @@
 # Estado vigente de Cajora
 
-## Actualización operativa — 2026-11-29
+Al 2026-11-29, extensión pública `unitType` implementada sobre `133af63` en `dev`: listado y detalle usan ProductUnitType canónico (UNIT/KG/GRAM/LITER/METER), sin tocar pricing/stock. 365 pruebas DB-free, typecheck/build y baseline aprobados. SQL/backend de esta extensión pendientes de aplicación/despliegue en Local, Test/QA y Producción; gate real ampliado preparado, no ejecutado. Las confirmaciones operativas siguientes corresponden a la versión previa y no aplican automáticamente este cambio nuevo. [Evidencias y rollout](storefront-unit-type-validation.md).
+
+## Referencia operativa previa — 2026-11-29
 
 El operador confirma código promovido en `dev / qa / master`, producción desplegada y DB de **Local**, **Test/QA** y **Producción** sincronizadas. Esta confirmación actualiza los pendientes de rollout anteriores; no acredita gates/smokes no ejecutados ni una verificación directa de producción por Codex.
 
@@ -13,7 +15,7 @@ Referencia de ramas comunicada por el operador: las tres comparten el árbol `6d
 | Calendario comercial Sales/Purchases/Dashboard | Desplegado según operador | sales.sql, purchases.sql y dashboard.sql sincronizados según operador | Gate/paridad MySQL, EXPLAIN y smoke 00:30 / después de 21:00 |
 | Condición manual RETAIL/WHOLESALE de Clientes | Desplegada según operador | customers.sql compatible sincronizado según operador | Gate ampliado HTTP/MySQL y smoke autenticado |
 
-**Pendiente funcional externo:** adaptar `abraham4284/catalogo-web` (VITRUNO) para interpretar `wholesaleQualificationType` y `wholesaleMinimumQuantity`, además de enabled/amount. Su modelo anterior por importe requiere adaptación para QUANTITY; no se observó ni se afirma una falla productiva. Está fuera de este repo y no se modificó. [Contrato vigente](contracts.md) · [Rollout DB](database.md).
+**Pendiente funcional externo:** adaptar `abraham4284/catalogo-web` (VITRUNO) para interpretar `wholesaleQualificationType`, `wholesaleMinimumQuantity` y `unitType`, además de enabled/amount. Su modelo anterior por importe requiere adaptación para QUANTITY; no se observó ni se afirma una falla productiva. Está fuera de este repo y no se modificó. [Contrato vigente](contracts.md) · [Rollout DB](database.md).
 
 En esta actualización, Test/QA designa el ambiente de pruebas informado por el operador; los informes históricos conservan sus denominaciones y límites originales.
 

@@ -43,7 +43,7 @@ function calls(fragment: string) { return mocks.query.mock.calls.filter(function
 function response() { const res = { status: vi.fn(), json: vi.fn() }; res.status.mockReturnValue(res); res.json.mockReturnValue(res); return res; }
 function publicRow(): PublicCatalogProductDbRow {
   return { idProduct: 5, name: "Public product", slug: "product", description: null, image_url: null,
-    price_sale: "15000", price_wholesale: "10000", stock_available: 2, sale_mode: "STOCK", availability_note: null,
+    price_sale: "15000", price_wholesale: "10000", unit_type: "UNIT", stock_available: 2, sale_mode: "STOCK", availability_note: null,
     idProductCategory: 1, product_category_slug: "category", product_category_name: "Category",
     price_cost: "PRIVATE", lastPurchaseCost: "PRIVATE", externalCost: "PRIVATE", margin: "PRIVATE" } as unknown as PublicCatalogProductDbRow;
 }

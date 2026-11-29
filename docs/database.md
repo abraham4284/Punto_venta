@@ -1,6 +1,14 @@
 # Base de datos canonica
 
-Estado operativo actualizado el 2026-11-29: DB de **Local**, **Test/QA** y **Producción** sincronizadas según confirmación del operador, incluidas migraciones/procedures de las funcionalidades desplegadas. No es una verificación directa de DB por Codex. Gates/smokes no ejecutados siguen pendientes; las instrucciones de importación y rollback de este archivo se conservan para futuras instalaciones o reaplicaciones autorizadas.
+Estado operativo de la versión previa a la extensión unitType, confirmado el 2026-11-29: DB de **Local**, **Test/QA** y **Producción** sincronizadas según confirmación del operador, incluidas migraciones/procedures de las funcionalidades desplegadas. No es una verificación directa de DB por Codex. Gates/smokes no ejecutados siguen pendientes; las instrucciones de importación y rollback de este archivo se conservan para futuras instalaciones o reaplicaciones autorizadas.
+
+## Catálogo público — extensión unitType
+
+Cambio nuevo posterior a la sincronización informada: [storefront_catalog.sql](../server/src/db/procedures/storefront_catalog.sql) agrega únicamente `p.unit_type` al SELECT de producto de `sp_storefront_get_products` y `sp_storefront_get_product_by_slug`. Firmas conservadas: cinco y dos entradas respectivamente. No cambia schema/products, COUNT, agregación, filtros, ranking ni el procedure de política del negocio; no requiere migración 010.
+
+Local, Test/QA y Producción: SQL y despliegue de esta extensión **pendientes**, sin consultas ni SQL ejecutados por Codex. Con destino verificado, respaldo y autorización, reimportar storefront_catalog.sql completo respetando DELIMITER y desplegar el backend compatible. Importar SQL antes del backend permite que el mapper nuevo reciba el campo. El backend anterior ignora la columna adicional por nombre; aridad sin cambios. No instalar baseline/schema/seed completos sobre DB con datos. El DROP/CREATE de procedures sigue requiriendo una ventana controlada por el operador.
+
+Baseline regenerado y validado en archivos; gate real UNIT/KG preparado, no ejecutado. El inventario de migraciones continúa en 001..009. [Contrato, pruebas y límites](storefront-unit-type-validation.md).
 
 ## Política mayorista configurable — migración 009
 

@@ -73,12 +73,12 @@ describe("public catalog transport (mocked pool, no SQL execution)", function tr
     expect(result.pagination).toEqual({ page: 2, currentPage: 2, limit: 2, total: 5, totalRecords: 5, totalPages: 3 });
   });
   it("keeps DB order and the exact public DTO, excluding private fields", async function projection() {
-    const row = { name: "TWS M10", slug: "tws-m10", description: null, price_sale: "15000", price_wholesale: "12000", image_url: null, sale_mode: "STOCK", availability_note: null, stock_available: "0", idProductCategory: 1, product_category_slug: "auriculares", product_category_name: "Auriculares", price_cost: "PRIVATE", supplier: "PRIVATE", margin: "PRIVATE", internal_notes: "PRIVATE" };
+    const row = { name: "TWS M10", slug: "tws-m10", description: null, unit_type: "UNIT", price_sale: "15000", price_wholesale: "12000", image_url: null, sale_mode: "STOCK", availability_note: null, stock_available: "0", idProductCategory: 1, product_category_slug: "auriculares", product_category_name: "Auriculares", price_cost: "PRIVATE", supplier: "PRIVATE", margin: "PRIVATE", internal_notes: "PRIVATE" };
     mocks.query.mockResolvedValueOnce([[[{ name: "Tenant", slug: "selected-tenant" }]]])
       .mockResolvedValueOnce([[[{ ...row, idProduct: 9 }, { ...row, idProduct: 1 }], [{ totalRecords: 2 }]]]);
     const result = await getPublicCatalogProductsService(publicCatalogProductsQuerySchema.parse({ search: "auriculares" }));
     expect(result.items.map(function id(item) { return item.idProduct; })).toEqual([9, 1]);
-    expect(Object.keys(result.items[0]).sort()).toEqual(["idProduct", "name", "slug", "description", "price", "priceSale", "priceWholesale", "imageUrl", "category", "saleMode", "availabilityStatus", "availabilityNote", "stockAvailable", "secondaryImageUrl"].sort());
+    expect(Object.keys(result.items[0]).sort()).toEqual(["idProduct", "name", "slug", "description", "unitType", "price", "priceSale", "priceWholesale", "imageUrl", "category", "saleMode", "availabilityStatus", "availabilityNote", "stockAvailable", "secondaryImageUrl"].sort());
     expect(JSON.stringify(result)).not.toContain("PRIVATE");
   });
   it("controller retains status/message/data envelope and rejects extra search parameters", async function controller() {

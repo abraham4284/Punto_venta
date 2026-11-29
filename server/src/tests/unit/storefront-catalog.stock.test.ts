@@ -15,6 +15,12 @@ function stockJoin(procedure: string): string {
 }
 
 describe("public stock SQL contract", function stockSql() {
+  it.each(procedures)("%s projects the existing canonical unit without changing its signature", function unitProjection(procedure) {
+    const body = sql.split(`CREATE PROCEDURE ${procedure}(`)[1].split("END$$")[0];
+    const signature = body.split(/\)\r?\nBEGIN/)[0];
+    expect(body).toMatch(/SELECT\s+p\.idProduct,[\s\S]*?p\.unit_type,/);
+    expect(signature.match(/\bIN p_/g)).toHaveLength(procedure === "sp_storefront_get_products" ? 5 : 2);
+  });
   it.each(procedures)("%s sums positive stock only in active deposits, scoped to business and product", function aggregation(procedure) {
     const join = stockJoin(procedure);
     expect(join).toContain("COALESCE(SUM( CASE WHEN s.quantity > 0 THEN s.quantity ELSE 0 END ), 0)");
@@ -31,7 +37,7 @@ describe("public stock SQL contract", function stockSql() {
 
 function row(stock: string, saleMode: PublicCatalogProductDbRow["sale_mode"]): PublicCatalogProductDbRow {
   return {
-    idProduct: 14, name: "Producto", slug: "producto", description: null,
+    idProduct: 14, name: "Producto", slug: "producto", description: null, unit_type: "UNIT",
     price_sale: "15000", price_wholesale: "10000", image_url: null,
     secondary_image_url: "https://example.com/secondary.jpg",
     sale_mode: saleMode, availability_note: null, stock_available: stock,
@@ -60,12 +66,14 @@ describe("public stock DTO", function stockDto() {
     const list = mapPublicCatalogProductListItem(source);
     const gallery = [{ imageUrl: "https://example.com/gallery.jpg", altText: null, sortOrder: 1 }];
     const detail = mapPublicCatalogProductDetail(source, gallery);
-    const common = ["idProduct", "name", "slug", "description", "price", "priceSale", "priceWholesale", "imageUrl",
+    const common = ["idProduct", "name", "slug", "description", "unitType", "price", "priceSale", "priceWholesale", "imageUrl",
       "category", "saleMode", "availabilityStatus", "availabilityNote", "stockAvailable"];
     expect(Object.keys(list).sort()).toEqual([...common, "secondaryImageUrl"].sort());
     expect(Object.keys(detail).sort()).toEqual([...common, "gallery", "richContent"].sort());
     expect(list).toMatchObject({ price: 15000, priceSale: 15000, priceWholesale: 10000, secondaryImageUrl: source.secondary_image_url });
     expect(detail).toMatchObject({ price: 15000, priceSale: 15000, priceWholesale: 10000, gallery });
     expect(JSON.stringify([list, detail])).not.toContain("PRIVATE");
+    expect(list.unitType).toBe("UNIT");
+    expect(detail.unitType).toBe(list.unitType);
   });
 });
