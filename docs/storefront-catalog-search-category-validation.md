@@ -1,5 +1,7 @@
 # Catalogo publico — busqueda por categoria y relevancia
 
+> El registro de implementación se conserva como evidencia histórica. Ver el estado operativo vigente en «Actualización operativa posterior — 2026-11-29», al final.
+
 Fecha: 2026-11-07. Estado: IMPLEMENTED / DB GATE PENDING; fase no cerrada.
 
 ## Base y alcance
@@ -82,3 +84,9 @@ Operador confirma host/ambiente/DB y backup, revisa el SQL y coordina la actuali
 Flujo: repo -> local/test -> gate HTTP/DB y verificacion instalada -> QA -> produccion, cada ambiente con autorizacion propia y definiciones alineadas. El gate preparado es exclusivamente test loopback; no usar su config/fixtures contra QA remoto o produccion. Validar en otros ambientes con el operador sin datos de test indiscriminados. No se toca produccion automaticamente.
 
 Pendiente para cerrar: autorizacion y confirmacion de backup/DB test, aplicacion del procedure por operador o autorizacion explicita para hacerlo, gate HTTP/DB PASS con cleanup y verificacion de alineacion. MySQL/MariaDB, collation, ranking efectivo y performance real no quedan certificados por tests estaticos. LIKE con wildcard inicial y CASE tienen costo dependiente del catalogo; sin evidencia de degradacion no se agregan indices/motores ni se cambia arquitectura. Sin benchmark ni despliegue certificados.
+
+## Actualización operativa posterior — 2026-11-29
+
+El operador confirma storefront_catalog.sql sincronizado en **Local**, **Test/QA** y **Producción**, con versión compatible desplegada. Esta confirmación reemplaza el pendiente de aplicación registrado al implementar; no sustituye la evidencia de pruebas.
+
+Los 20 casos de búsqueda se conservan en el gate combinado con T3 (29 casos HTTP/MySQL), aún preparado y sin ejecutar. Autorización/destino de test, revisión de planes y smoke real siguen pendientes. No hubo consultas de DB ni validación productiva directa de Codex.
