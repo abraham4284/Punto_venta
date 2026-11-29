@@ -1,16 +1,35 @@
 # Estado vigente de Cajora
 
-Al 2026-11-29, política mayorista inicial por importe o cantidad implementada sobre `dc35ba1` en `dev`. Una sola condición por negocio; QUANTITY acumula cantidades UNIT entre productos; clientes WHOLESALE existentes/manuales no repiten el mínimo. Mi Empresa y Ventas consumen ambos modos; contrato público ampliado. Migración 009 preparada, sin aplicar, y smoke real pendiente. [Evidencias y rollout](wholesale-qualification-policy-validation.md).
+## Actualización operativa — 2026-11-29
 
-Al 2026-11-29, Reposición 2.0 implementada sobre `9718c51` en `dev`: filtros explícitos por producto/código, categorías, depósito, estado crítico y rango; carrito independiente de Compras con snapshots y cantidades editables, persistido en sessionStorage por negocio/usuario; impresión A4 con fotos y fallback acotado. [Validaciones y límites](restock-v2-validation.md). Pendiente reimportar `sp_get_critical_stock_report` de siete parámetros y ejecutar smoke autorizado por ambiente; no se aplicó SQL.
+El operador confirma código promovido en `dev / qa / master`, producción desplegada y DB de **Local**, **Test/QA** y **Producción** sincronizadas. Esta confirmación actualiza los pendientes de rollout anteriores; no acredita gates/smokes no ejecutados ni una verificación directa de producción por Codex.
 
-Al 2026-11-25, calendario comercial corregido sobre `2644ce6` en `dev`. El operador confirma DATETIME en hora argentina. Historial de Ventas/Compras usa fin exclusivo y Dashboard comparte límites comerciales. Lecturas y presentación afectadas usan `America/Argentina/Tucuman`. 347 tests backend, 29 frontend, builds/typecheck y baseline aprobados. SQL y gate real pendientes. [Evidencias](sales-dashboard-business-date-validation.md).
+Referencia de ramas comunicada por el operador: las tres comparten el árbol `6da1c2683a9c2a7aec8e471fcbf7bcfa54804218`; `master` desplegado corresponde a `3e0485f70bc3df1e79431c920c2e677ab59c6d75`. El checkout local inspeccionado sigue en `dev` (`43b7dd6`) y coincide con ese árbol. Las referencias locales `qa` (`611441c`) y `master` (`e3dca76`) aún apuntan a árboles anteriores; no se actualizaron ni se usaron para afirmar sincronización local. La alineación promovida y el despliegue se registran **según confirmación del operador**, sin pull, merge ni consulta remota.
+
+| Funcionalidad | Estado de código/rollout | Estado DB Local / Test/QA / Producción | Validación real pendiente |
+| --- | --- | --- | --- |
+| Política mayorista AMOUNT/QUANTITY | DEPLOYED según operador | DB SYNCHRONIZED: migración 009, businesses.sql y storefront_catalog.sql según operador | Gate ampliado HTTP/MySQL y smoke autenticado |
+| Reposición 2.0 | DEPLOYED según operador | DB SYNCHRONIZED: sp_get_critical_stock_report de siete parámetros según operador | Smoke HTTP/MySQL, CDN real, impresión física A4 y Safari/Firefox |
+| Calendario comercial Sales/Purchases/Dashboard | Desplegado según operador | sales.sql, purchases.sql y dashboard.sql sincronizados según operador | Gate/paridad MySQL, EXPLAIN y smoke 00:30 / después de 21:00 |
+| Condición manual RETAIL/WHOLESALE de Clientes | Desplegada según operador | customers.sql compatible sincronizado según operador | Gate ampliado HTTP/MySQL y smoke autenticado |
+
+**Pendiente funcional externo:** adaptar `abraham4284/catalogo-web` (VITRUNO) para interpretar `wholesaleQualificationType` y `wholesaleMinimumQuantity`, además de enabled/amount. Su modelo anterior por importe requiere adaptación para QUANTITY; no se observó ni se afirma una falla productiva. Está fuera de este repo y no se modificó. [Contrato vigente](contracts.md) · [Rollout DB](database.md).
+
+En esta actualización, Test/QA designa el ambiente de pruebas informado por el operador; los informes históricos conservan sus denominaciones y límites originales.
+
+## Funcionalidades y evidencias
+
+Política mayorista inicial por importe o cantidad: una sola condición por negocio; QUANTITY suma cantidades UNIT entre productos y WHOLESALE existente/manual no repite el mínimo. Mi Empresa y Ventas consumen ambos modos; contrato público ampliado. Migración 009 y procedures compatibles sincronizados en Local, Test/QA y Producción, con versión desplegada según confirmación del operador. Gate real ampliado pendiente. [Evidencias y actualización posterior](wholesale-qualification-policy-validation.md).
+
+Reposición 2.0 permite filtros explícitos por producto/código, categorías, depósito, estado crítico y rango; carrito independiente de Compras, con snapshots/cantidades editables y sessionStorage; impresión A4 con fotos/fallback. Desplegada y procedure de siete parámetros sincronizado en Local, Test/QA y Producción según confirmación del operador. Smoke integrado, CDN real e impresión física pendientes. [Evidencias y actualización posterior](restock-v2-validation.md).
+
+Calendario comercial de Ventas, Compras y Dashboard desplegado, con procedures sincronizados en Local, Test/QA y Producción según confirmación del operador. DATETIME en hora argentina confirmado por el operador; fin exclusivo y límites/presentación en America/Argentina/Tucuman. La evidencia de implementación conserva 347 tests backend y 29 frontend; gate/paridad MySQL y smoke temporal siguen pendientes. [Evidencias y actualización posterior](sales-dashboard-business-date-validation.md).
 
 Pulido visual sobre `dfa31f9` en `dev`. Etiquetas y consulta F8 muestran Minorista/Mayorista con jerarquía equivalente y acentos VITRUNO. F8 oculta precios mayoristas ausentes y comparte el formato ARS de las etiquetas. 59 pruebas, build, lint acotado y QA con fixtures responsive aprobados. [Evidencias](product-price-labels-validation.md).
 
 Al 2026-11-22, etiquetas de precios implementadas sobre `c9d7926` en `dev`. Productos permite selección manual entre páginas o el conjunto filtrado completo. El endpoint propio limita la lectura a 2.000 productos y la salida A4 usa 21 etiquetas por hoja con precios persistidos. Smoke con API de QA y prueba física pendientes. [Evidencias](product-price-labels-validation.md).
 
-Al 2026-11-18, gestión manual de condición comercial en Clientes implementada sobre `dbb1a31` en `dev`. Minorista sigue siendo el default y el paso de Mayorista a Minorista requiere confirmación en la UI. Sales conserva el mínimo inicial y la promoción automática. Reimportación de procedures y gate MySQL/HTTP pendientes. [Evidencias](customer-manual-pricing-tier-validation.md).
+Gestión manual de condición comercial en Clientes desplegada y procedures sincronizados en Local, Test/QA y Producción según confirmación del operador. Crear WHOLESALE, ascender RETAIL y descender con confirmación conserva la fecha según transición. Sales mantiene promoción automática y mínimo inicial solo para RETAIL. Gate HTTP/MySQL ampliado pendiente. [Evidencias y actualización posterior](customer-manual-pricing-tier-validation.md).
 
 Revisado: 2026-11-29. Rama inspeccionada: `dev`.
 
@@ -18,9 +37,9 @@ INV-CAT-P2 implementada sobre `32372cb`. Stock permite aplicar un filtro multica
 
 INV-CAT-P1 incorporada en `32372cb`. Acepta hasta 30 categorías y devuelve hasta 2.000 filas completas de exportación. El operador informa DB sincronizada en local, test/QA y producción. El smoke de los endpoints y el plan de consulta siguen pendientes de verificación directa. [Evidencias](inv-cat-p1-validation.md).
 
-T3 stock público global implementado sobre `e02cb42aced97451a776599dbc7271943f3ef6d4`. Listado y detalle suman cantidades positivas de todos los depósitos activos del negocio. Pasaron 315 pruebas sin DB, typecheck, build y validación del baseline. La instalación de procedures está pendiente por ambiente y el gate combinado con búsqueda (29 casos HTTP/MySQL) espera ejecución autorizada en test. La siguiente fase es T4 QA VITRUNO. [Evidencias](storefront-global-stock-validation.md).
+T3 stock público global implementado sobre `e02cb42aced97451a776599dbc7271943f3ef6d4`. Listado y detalle suman cantidades positivas de todos los depósitos activos del negocio. Pasaron 315 pruebas sin DB, typecheck, build y validación del baseline. Procedures sincronizados en Local, Test/QA y Producción según confirmación del operador; el gate combinado con búsqueda (29 casos HTTP/MySQL) espera ejecución autorizada en Test/QA. La siguiente fase es T4 QA VITRUNO. [Evidencias](storefront-global-stock-validation.md).
 
-T2.2 historial durable y reimpresión implementados sobre `80cf73d9ac4145bc7be5b90c4b9149aca5806882`. Movimientos busca por referencia y recupera el grupo completo de `stock_movements` con el permiso de lectura del historial. Reutiliza el comprobante A4 de T2.1. Se validó con 45 pruebas backend DB-free, 52 frontend y 19 comprobaciones de navegador con fixtures. Índice 008 y procedure de búsqueda preparados, con aplicación y gate HTTP/MySQL pendientes. [Evidencias](stock-transfer-history-reprint-validation.md).
+T2.2 historial durable y reimpresión implementados sobre `80cf73d9ac4145bc7be5b90c4b9149aca5806882`. Movimientos busca por referencia y recupera el grupo completo de `stock_movements` con el permiso de lectura del historial. Reutiliza el comprobante A4 de T2.1. Se validó con 45 pruebas backend DB-free, 52 frontend y 19 comprobaciones de navegador con fixtures. Migración 008 y procedure de búsqueda sincronizados en Local, Test/QA y Producción según confirmación del operador; gate HTTP/MySQL pendiente. [Evidencias](stock-transfer-history-reprint-validation.md).
 
 T2.1 comprobante provisional implementado sobre `fb229096a22ebf817132f2c5ab70935257fa63dd`. Abre con los datos de la respuesta confirmada y queda disponible durante la visita a Stock, incluso si falla el refresco del inventario. Impresión A4 aislada y bloqueo de reenvío del borrador ante resultado incierto. 46 pruebas aisladas y de regresión y 25 comprobaciones de navegador e impresión con fixtures aprobadas. [Evidencias](stock-transfer-receipt-frontend-validation.md).
 
@@ -30,7 +49,7 @@ T1 transferencia múltiple de stock implementada sobre `b4707500b1c26ed9fc1788d0
 
 CORS multi-storefront implementado sobre `26efdbf371668332367590b7225f7c579613d899`. La API carga la lista opcional `STOREFRONT_URLS` por ambiente y combina sus orígenes HTTP(S) con la configuración previa. 25 pruebas aisladas, typecheck y build aprobados. Configuración de los despliegues a cargo del operador. [Evidencias](storefront-cors-validation.md).
 
-Last reviewed commit: `a4719dfeb36ab8a008f11892342251d5119e379e` — `fix(pricing): mostrar precios minoristas y mayoristas en productos`. HEAD dev inspeccionado al iniciar la mejora del buscador publico, checkout limpio; no se cambio de rama.
+Referencia histórica de la inspección del buscador: `a4719dfeb36ab8a008f11892342251d5119e379e` — `fix(pricing): mostrar precios minoristas y mayoristas en productos`. HEAD dev inspeccionado al iniciar la mejora del buscador publico, checkout limpio; no se cambio de rama.
 
 Mejora del buscador público implementada con gate real pendiente. `sp_storefront_get_products` busca producto (nombre/descripción) y categoría (nombre/slug), ordena por relevancia antes de paginar y conserva filtros idénticos en SELECT/COUNT y `search AND categorySlug`. Los 20 casos HTTP/MySQL de búsqueda se ejecutarán junto con los de T3 sobre las definiciones canónicas vigentes. [Evidencias](storefront-catalog-search-category-validation.md).
 
@@ -55,11 +74,11 @@ El catalogo publico vive en `/api/public`, aislado del API administrativo y conf
 
 ## DB y Customers v2
 
-Existe baseline canonico completo, schema 002..005, seeds, procedures, publicaciones legales y generado. Hay siete migraciones manuales (001 slugs/sale mode, 002 Customers v2, 003 Orders Core, 004 Order -> Sale aplicada segun operador, 005 Delivery Providers aplicada en local/test/produccion segun operador, 006 Returns/Refunds aplicada segun operador, 007 Wholesale Pricing aplicada local/test segun operador, sin confirmacion productiva); no un runner automatico de migraciones. Operacion y riesgos: [database](database.md).
+Existe baseline canónico completo, schema 002..005, seeds, procedures, publicaciones legales y generado. Hay nueve migraciones manuales (001..009), incluidas 008 de referencias de transferencia y 009 de condición mayorista; no un runner automático. DB Local, Test/QA y Producción sincronizadas según confirmación del operador del 2026-11-29, incluida 009 aplicada. [Inventario y operación DB](database.md).
 
 Customers backend y frontend estan implementados: `firstName`, `lastName`, `fullName` derivado, documento opcional y contacto. `Customer.name` fue eliminado. Sales/Tickets y otros consumidores conservan `customerName`/`customer_name` donde corresponde. El formulario, helper de busqueda, tipos y seleccion/detalle de Sales usan el contrato v2. [Guia de entrega](../server/src/db/CUSTOMERS_V2.md).
 
-F1/F2 estan cerradas segun el roadmap aportado, con implementacion corroborada en archivos. Validaciones previas informadas: backend typecheck/build/baseline y 33 tests DB-free; frontend build/lint acotado y 35 comprobaciones ad hoc. F0 no las ejecuto de nuevo. No se afirma migracion aplicada ni pruebas reales de MariaDB/API/navegador.
+F1/F2 estan cerradas segun el roadmap aportado, con implementacion corroborada en archivos. Validaciones previas informadas: backend typecheck/build/baseline y 33 tests DB-free; frontend build/lint acotado y 35 comprobaciones ad hoc. F0 no las ejecutó de nuevo. La sincronización SQL vigente es confirmación posterior del operador; no certifica pruebas reales de MariaDB/API/navegador por el agente.
 
 ## Sales y fronteras economicas
 

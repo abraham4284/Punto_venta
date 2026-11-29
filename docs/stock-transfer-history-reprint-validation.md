@@ -1,5 +1,7 @@
 # T2.2 — Historial y reimpresión de transferencias
 
+> El registro de implementación se conserva como evidencia histórica. Ver el estado operativo vigente en «Actualización operativa posterior — 2026-11-29», al final.
+
 Checkout inicial `dev` limpio, HEAD `80cf73d9ac4145bc7be5b90c4b9149aca5806882` con T2.1. La especificación toma `qa` como referencia.
 
 ## Implementación
@@ -52,3 +54,9 @@ node node_modules/vitest/vitest.mjs run --config vitest.stock-transfer-integrati
 ```
 
 Migración 008 y procedure sin aplicar por el agente. Gates HTTP/MySQL T1 y T2.2 pendientes. T3 stock público global y T4 QA VITRUNO corresponden a fases posteriores.
+
+## Actualización operativa posterior — 2026-11-29
+
+El operador confirma migración **008_stock_transfer_reference_lookup.sql**, índice y procedures compatibles de stock_movements.sql sincronizados en **Local**, **Test/QA** y **Producción**, con backend/frontend desplegados. Esta confirmación actualiza el rollout anterior; preserva el registro de implementación sin SQL ejecutado por Codex.
+
+Gates HTTP/MySQL de T1 y T2.2 permanecen pendientes. No se afirma gate aprobado, prueba productiva ni impresión física por la sincronización comunicada. No se ejecutó SQL, suites ni conexión DB en esta actualización documental.

@@ -1,5 +1,7 @@
 # Gestión manual de condición comercial en Clientes
 
+> El registro de implementación se conserva como evidencia histórica. Ver el estado operativo vigente en «Actualización operativa posterior — 2026-11-29», al final.
+
 Implementada el 2026-11-18 sobre `dbb1a31` en `dev`, con árbol inicial limpio. Aplicación de procedures y gate real pendientes.
 
 ## Contrato y persistencia
@@ -34,3 +36,9 @@ node node_modules/vitest/vitest.mjs run --config vitest.wholesale-pricing-integr
 ```
 
 No se consultó MySQL ni se aplicó SQL en ningún ambiente.
+
+## Actualización operativa posterior — 2026-11-29
+
+El operador confirma customers.sql y los procedures requeridos de gestión manual de tier sincronizados en **Local**, **Test/QA** y **Producción**, y backend/frontend compatibles promovidos y desplegados en producción. La reimportación ya no es un pendiente operativo; el registro inicial se conserva como evidencia del momento de implementación.
+
+Se mantienen alta WHOLESALE manual, RETAIL → WHOLESALE, WHOLESALE → RETAIL con confirmación y wholesale_since según transición (iniciar, conservar o limpiar). Gate HTTP/MySQL ampliado y smoke autenticado siguen pendientes; los resultados históricos de F10.1 no equivalen a ejecutar el gate ampliado. Codex no consultó DB ni ejecutó migraciones, procedures, tests o despliegues en esta actualización documental.

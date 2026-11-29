@@ -1,5 +1,7 @@
 # Política mayorista configurable — validación
 
+> El registro de implementación se conserva como evidencia histórica. Ver el estado operativo vigente en «Actualización operativa posterior — 2026-11-29», al final.
+
 Fecha: 2026-11-29. Base inspeccionada: `dc35ba1`, rama `dev`, inicialmente sin cambios. La referencia QA del prompt histórico no reemplaza el checkout actual; no se cambió de rama. Implementación y validación sin DB; migración y gate real pendientes.
 
 ## Comportamiento
@@ -58,11 +60,13 @@ Negocios existentes conservan enabled/amount y heredan AMOUNT. Reemplaza el CHEC
 
 Baseline SHA-256: `7e9f0fbdfbabb990fe364763e43c977548de9f5e8a35b44ddb37b04530678431`. Sin cambios al manifest/install porque no hay fuentes canónicas nuevas que registrar; la migración manual no forma parte del instalador limpio. Reposición conserva funcionalidad/SQL previos; solo se regenera naturalmente el baseline.
 
+Estado de rollout actualizado al 2026-11-29 según confirmación del operador; columna de gate sin cambios:
+
 | Ambiente | Migración 009 | Procedures | Gate real |
 | --- | --- | --- | --- |
-| Local | Pendiente | Pendientes | No ejecutado |
-| Test/QA | Pendiente | Pendientes | Preparado, no ejecutado |
-| Producción | Pendiente | Pendientes | No ejecutado |
+| Local | Aplicada/sincronizada según operador | Sincronizados según operador | No ejecutado |
+| Test/QA | Aplicada/sincronizada según operador | Sincronizados según operador | Preparado, no ejecutado |
+| Producción | Aplicada/sincronizada según operador | Sincronizados según operador | No ejecutado |
 
 Sin conexión, SQL manual ni migración ejecutada en esta fase. La sincronización anterior informada por el operador no aplica automáticamente este cambio nuevo.
 
@@ -96,3 +100,11 @@ feat(wholesale): permitir calificación inicial por importe o cantidad
 - Actualizar Mi Empresa, progreso de Ventas y contrato público del catálogo.
 - Incorporar pruebas de paridad, gate preparado, baseline y documentación de rollout.
 ```
+
+## Actualización operativa posterior — 2026-11-29
+
+El operador confirma que la migración 009 y los procedures compatibles de businesses.sql y storefront_catalog.sql fueron aplicados/sincronizados en **Local**, **Test/QA** y **Producción**. La versión compatible de backend/frontend fue promovida en dev/qa/master y desplegada en producción según el operador. Estado: **DEPLOYED / DB SYNCHRONIZED**.
+
+Esta actualización reemplaza los pendientes de instalación/rollout registrados al implementar y actualiza la tabla anterior; conserva las pruebas y límites históricos. No implica conexión directa de Codex a esas DB ni ejecución del gate HTTP/MySQL ampliado, smoke autenticado o prueba productiva. Esas validaciones siguen pendientes.
+
+La semántica se mantiene: AMOUNT o QUANTITY, una sola condición activa; QUANTITY suma cantidades UNIT entre productos. WHOLESALE existente/manual no repite mínimo, sin reescribir wholesale_since. Pendiente externo: adaptar abraham4284/catalogo-web para interpretar QUANTITY; no se modificó ni se afirma una falla observada en ese consumidor. Referencias Git aportadas y límites de verificación local: [estado vigente](project-state.md).
