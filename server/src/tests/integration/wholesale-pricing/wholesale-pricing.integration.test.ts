@@ -61,7 +61,7 @@ async function promotedSale() {
 async function preflight() {
   await assertTestConnection();
   if (!await querySingleRow<RowDataPacket>("SELECT idSubscriptionPlan FROM subscription_plans WHERE is_active=1 LIMIT 1")) throw new Error("Existing active plan required");
-  for (const [table, column] of [["businesses", "wholesale_enabled"], ["businesses", "wholesale_minimum_amount"], ["customers", "pricing_tier"], ["customers", "wholesale_since"], ["sales", "pricing_type"]]) {
+  for (const [table, column] of [["businesses", "wholesale_enabled"], ["businesses", "wholesale_minimum_amount"], ["businesses", "wholesale_qualification_type"], ["businesses", "wholesale_minimum_quantity"], ["customers", "pricing_tier"], ["customers", "wholesale_since"], ["sales", "pricing_type"]]) {
     if (!await querySingleRow<RowDataPacket>("SELECT COLUMN_NAME FROM information_schema.COLUMNS WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME=? AND COLUMN_NAME=?", [table, column])) throw new Error("Apply F10.1 migration and procedures before gate");
   }
   const [parameters] = await pool.query<RowDataPacket[]>("SELECT PARAMETER_NAME FROM information_schema.PARAMETERS WHERE SPECIFIC_SCHEMA=DATABASE() AND SPECIFIC_NAME='sp_update_business' AND PARAMETER_MODE='IN'");
@@ -297,5 +297,68 @@ describe("F10.1 real HTTP/DB gate — operator authorization required", function
     const product = products[0].find(function match(p) { return p.idProduct === a.product.idProduct; });
     expect(Number(product?.price_wholesale)).toBe(10000); expect(Number(product?.price_sale)).toBe(15000);
     for (const row of products[0]) { expect(row).not.toHaveProperty("price_cost"); expect(row.idBusiness).toBeUndefined(); }
+  });
+
+  it("QUANTITY promotes once, permits the next single unit and replays after a policy change", async function quantityPromotion() {
+    try {
+      const configured = await api("patch", "/businesses/me").send({ wholesaleEnabled: true, wholesaleQualificationType: "QUANTITY", wholesaleMinimumQuantity: 3, wholesaleMinimumAmount: null });
+      expect(configured.status, configured.text).toBe(200);
+      expect(configured.body.data).toMatchObject({ wholesaleQualificationType: "QUANTITY", wholesaleMinimumQuantity: 3, wholesaleMinimumAmount: null });
+      const customer = await freshCustomer();
+      for (const q of [1, 2]) {
+        const result = await postSale(body(q, customer.idCustomer));
+        expect(result.body.code, result.text).toBe("WHOLESALE_MINIMUM_NOT_REACHED");
+        expect(await tier(customer.idCustomer)).toMatchObject({ pricing_tier: "RETAIL", wholesale_since: null });
+      }
+      const key = randomUUID(), requestBody = body(3, customer.idCustomer);
+      const qualifying = await postSale(requestBody, key);
+      expect(qualifying.status, qualifying.text).toBe(201);
+      const promoted = await tier(customer.idCustomer);
+      expect(promoted).toMatchObject({ pricing_tier: "WHOLESALE", wholesale_since: expect.anything() });
+      const next = await postSale(body(1, customer.idCustomer));
+      expect(next.status, next.text).toBe(201);
+      expect(await tier(customer.idCustomer)).toEqual(promoted);
+      const disable = await api("patch", "/businesses/me").send({ wholesaleEnabled: false, wholesaleQualificationType: "QUANTITY", wholesaleMinimumQuantity: 3, wholesaleMinimumAmount: null });
+      expect(disable.status, disable.text).toBe(200);
+      const replay = await postSale(requestBody, key);
+      expect(replay.status, replay.text).toBe(200); expect(replay.body.data.idSale).toBe(qualifying.body.data.idSale);
+      expect(await tier(customer.idCustomer)).toEqual(promoted);
+    } finally {
+      const reset = await api("patch", "/businesses/me").send({ wholesaleEnabled: true, wholesaleQualificationType: "AMOUNT", wholesaleMinimumQuantity: 3, wholesaleMinimumAmount: 50000 });
+      expect(reset.status, reset.text).toBe(200);
+    }
+  });
+  it("manual creation and manual promotion bypass QUANTITY and preserve wholesale_since", async function manualQuantity() {
+    try {
+      const configured = await api("patch", "/businesses/me").send({ wholesaleEnabled: true, wholesaleQualificationType: "QUANTITY", wholesaleMinimumQuantity: 3, wholesaleMinimumAmount: 50000 });
+      expect(configured.status, configured.text).toBe(200);
+      const created = await createCustomer("WHOLESALE"), changed = await createCustomer("RETAIL");
+      const edit = await api("put", `/customers/${changed.idCustomer}`).send({ pricingTier: "WHOLESALE" });
+      expect(edit.status, edit.text).toBe(200);
+      for (const customer of [created, changed]) {
+        const before = await tier(customer.idCustomer);
+        expect(before?.wholesale_since).toBeTruthy();
+        const sale = await postSale(body(1, customer.idCustomer));
+        expect(sale.status, sale.text).toBe(201);
+        expect(await tier(customer.idCustomer)).toEqual(before);
+      }
+    } finally {
+      const reset = await api("patch", "/businesses/me").send({ wholesaleEnabled: true, wholesaleMinimumAmount: 50000 });
+      expect(reset.status, reset.text).toBe(200);
+    }
+  });
+  it("stock failure rolls back a qualifying QUANTITY promotion", async function quantityRollback() {
+    try {
+      const configured = await api("patch", "/businesses/me").send({ wholesaleEnabled: true, wholesaleQualificationType: "QUANTITY", wholesaleMinimumQuantity: 3, wholesaleMinimumAmount: null });
+      expect(configured.status, configured.text).toBe(200);
+      const customer = await freshCustomer(), key = randomUUID();
+      const result = await postSale(body(10001, customer.idCustomer), key);
+      expect(result.status, result.text).toBe(400);
+      expect(await tier(customer.idCustomer)).toMatchObject({ pricing_tier: "RETAIL", wholesale_since: null });
+      expect(await countRows("sales", "idBusiness=? AND idempotency_key=?", [a.business.business.idBusiness, key])).toBe(0);
+    } finally {
+      const reset = await api("patch", "/businesses/me").send({ wholesaleEnabled: true, wholesaleMinimumAmount: 50000 });
+      expect(reset.status, reset.text).toBe(200);
+    }
   });
 });

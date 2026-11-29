@@ -4,7 +4,7 @@ import type { Customer } from "../../customers/types/customers.types";
 import type { CartItem, SaleDetailInput, SalePricingType } from "../types";
 
 type PricingItem = Pick<CartItem, "priceWholesale" | "quantity" | "unitType">;
-export type WholesalePolicy = Pick<BusinessResponse, "wholesaleEnabled" | "wholesaleMinimumAmount">;
+export type WholesalePolicy = Pick<BusinessResponse, "wholesaleEnabled" | "wholesaleMinimumAmount" | "wholesaleQualificationType" | "wholesaleMinimumQuantity">;
 export const hasWholesalePrice = (item: Pick<CartItem, "priceWholesale">): boolean =>
   item.priceWholesale != null && Number.isFinite(item.priceWholesale) && item.priceWholesale > 0;
 
@@ -14,17 +14,25 @@ export const getWholesalePricing = (
   const allItemsHaveWholesalePrice = items.every(hasWholesalePrice);
   const quantitiesValid = items.every((item) => Number.isFinite(item.quantity) && item.quantity > 0
     && new Decimal(item.quantity).decimalPlaces() <= 2
-    && (item.unitType !== "UNIT" || Number.isInteger(item.quantity)));
+    && (item.unitType !== "UNIT" || Number.isSafeInteger(item.quantity)));
   const wholesaleCandidate = items.reduce((sum, item) => hasWholesalePrice(item) && Number.isFinite(item.quantity)
     ? sum.plus(new Decimal(item.quantity).mul(item.priceWholesale!).toDecimalPlaces(2, Decimal.ROUND_HALF_UP)) : sum, new Decimal(0));
-  const validMinimum = business?.wholesaleMinimumAmount != null && Number.isFinite(business.wholesaleMinimumAmount)
-    && business.wholesaleMinimumAmount > 0;
+  const wholesaleCandidateQuantity = items.reduce((sum, item) => item.unitType === "UNIT" && Number.isSafeInteger(item.quantity) && item.quantity > 0
+    ? sum.plus(item.quantity) : sum, new Decimal(0));
+  const validMinimum = business?.wholesaleQualificationType === "AMOUNT"
+    ? business.wholesaleMinimumAmount != null && Number.isFinite(business.wholesaleMinimumAmount) && business.wholesaleMinimumAmount > 0
+    : business?.wholesaleQualificationType === "QUANTITY" && Number.isSafeInteger(business.wholesaleMinimumQuantity)
+      && Number(business.wholesaleMinimumQuantity) >= 1 && Number(business.wholesaleMinimumQuantity) <= 2147483647;
   const enabled = business?.wholesaleEnabled === true && validMinimum;
   const requiresWholesalePrice = Boolean(enabled && customer?.pricingTier === "WHOLESALE");
-  const qualifies = Boolean(enabled && customer?.isActive && items.length > 0 && allItemsHaveWholesalePrice
-    && quantitiesValid && wholesaleCandidate.gte(business!.wholesaleMinimumAmount!));
+  const initialMinimumReached = customer?.pricingTier === "WHOLESALE" || (validMinimum && (business?.wholesaleQualificationType === "AMOUNT"
+    ? wholesaleCandidate.gte(business.wholesaleMinimumAmount!) : wholesaleCandidateQuantity.gte(business!.wholesaleMinimumQuantity!)));
+  const qualifies = Boolean(enabled && customer?.isActive && items.length > 0 && allItemsHaveWholesalePrice && quantitiesValid && initialMinimumReached);
   const effectivePricingType: SalePricingType = requiresWholesalePrice || qualifies ? "WHOLESALE" : "RETAIL";
-  const amountRemaining = validMinimum ? Decimal.max(new Decimal(business!.wholesaleMinimumAmount!).minus(wholesaleCandidate), 0).toNumber() : null;
+  const amountRemaining = validMinimum && business?.wholesaleQualificationType === "AMOUNT" && !requiresWholesalePrice
+    ? Decimal.max(new Decimal(business.wholesaleMinimumAmount!).minus(wholesaleCandidate), 0).toNumber() : null;
+  const quantityRemaining = validMinimum && business?.wholesaleQualificationType === "QUANTITY" && !requiresWholesalePrice
+    ? Decimal.max(new Decimal(business.wholesaleMinimumQuantity!).minus(wholesaleCandidateQuantity), 0).toNumber() : null;
   const blockReason = !business ? "No se pudo cargar la política de precios del negocio. Reintentá la carga."
     : business.wholesaleEnabled && !validMinimum ? "La configuración mayorista no tiene un mínimo válido. Revisá Mi Empresa."
     : customerSelected && !customer ? "No se pudo validar el cliente seleccionado. Actualizá los datos o elegí otro cliente."
@@ -32,7 +40,8 @@ export const getWholesalePricing = (
     : requiresWholesalePrice && !allItemsHaveWholesalePrice ? "El cliente es mayorista y hay productos sin precio mayorista. Retiralos del carrito o cambiá el cliente."
     : !quantitiesValid ? "Revisá las cantidades: Unidad admite enteros y las demás unidades hasta dos decimales." : null;
   return { effectivePricingType, wholesaleCandidate: wholesaleCandidate.toNumber(), allItemsHaveWholesalePrice,
-    amountRemaining, requiresWholesalePrice, qualifiesForPromotion: qualifies && customer?.pricingTier === "RETAIL", blockReason };
+    wholesaleCandidateAmount: wholesaleCandidate.toNumber(), wholesaleCandidateQuantity: wholesaleCandidateQuantity.toNumber(),
+    quantityRemaining, amountRemaining, requiresWholesalePrice, qualifiesForPromotion: qualifies && customer?.pricingTier === "RETAIL", blockReason };
 };
 
 export const priceSaleItem = (item: CartItem, quantity: number, discountPercent: number, pricingType: SalePricingType): CartItem => {

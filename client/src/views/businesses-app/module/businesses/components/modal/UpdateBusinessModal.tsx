@@ -48,6 +48,8 @@ type Props = {
 
 const initialForm: BusinessFormValues = {
   wholesaleEnabled: false,
+  wholesaleQualificationType: "AMOUNT",
+  wholesaleMinimumQuantity: "",
   wholesaleMinimumAmount: "",
   name: "",
   slug: "",
@@ -93,6 +95,8 @@ export const UpdateBusinessModal = ({
       if (dataEdit) {
         setFormSate({
           wholesaleEnabled: dataEdit.wholesaleEnabled,
+          wholesaleQualificationType: dataEdit.wholesaleQualificationType,
+          wholesaleMinimumQuantity: dataEdit.wholesaleMinimumQuantity == null ? "" : String(dataEdit.wholesaleMinimumQuantity),
           wholesaleMinimumAmount: dataEdit.wholesaleMinimumAmount == null ? "" : String(dataEdit.wholesaleMinimumAmount),
           name: dataEdit.name,
           slug: dataEdit.slug,
@@ -249,15 +253,38 @@ export const UpdateBusinessModal = ({
           <section className="grid gap-3 rounded-lg border p-4" aria-label="Configuración mayorista">
             <div className="flex items-center justify-between gap-3">
               <Label htmlFor="wholesale-enabled">Habilitar precios mayoristas</Label>
-              <Switch id="wholesale-enabled" checked={formSate.wholesaleEnabled} onCheckedChange={(checked) => setFormSate((current) => ({ ...current, wholesaleEnabled: checked, wholesaleMinimumAmount: checked ? current.wholesaleMinimumAmount : "" }))} />
+              <Switch id="wholesale-enabled" checked={formSate.wholesaleEnabled} onCheckedChange={(checked) => setFormSate((current) => ({ ...current, wholesaleEnabled: checked }))} />
             </div>
-            {formSate.wholesaleEnabled && <div className="grid gap-2">
-              <Label htmlFor="wholesale-minimum">Compra mínima inicial (ARS)</Label>
-              <Input id="wholesale-minimum" name="wholesaleMinimumAmount" inputMode="decimal" value={formSate.wholesaleMinimumAmount} onChange={onInputChange} aria-invalid={Boolean(errors.wholesaleMinimumAmount)} aria-describedby="wholesale-minimum-help wholesale-minimum-error" placeholder="Ingresá el mínimo" />
-              <p id="wholesale-minimum-help" className="text-xs text-muted-foreground">Mayor a cero y hasta dos decimales con punto. Se exige solo en la primera compra mayorista.</p>
-              <p id="wholesale-minimum-error" className="text-sm text-destructive" role="alert">{errors.wholesaleMinimumAmount}</p>
-            </div>}
-            {!formSate.wholesaleEnabled && <p className="text-xs text-muted-foreground">Las nuevas ventas usarán precios minoristas. El mínimo se guardará vacío.</p>}
+            {formSate.wholesaleEnabled && <>
+              <fieldset className="space-y-2">
+                <legend className="text-sm font-medium">Condición para obtener la cuenta mayorista</legend>
+                {([['AMOUNT', 'Compra mínima por importe'], ['QUANTITY', 'Cantidad mínima de unidades']] as const).map(([value, label]) => (
+                  <label key={value} className="flex items-start gap-2 text-sm">
+                    <input type="radio" name="wholesaleQualificationType" value={value} checked={formSate.wholesaleQualificationType === value}
+                      onChange={() => setFormSate((current) => ({ ...current, wholesaleQualificationType: value }))} className="mt-1 accent-primary" />
+                    {label}
+                  </label>
+                ))}
+              </fieldset>
+              {formSate.wholesaleQualificationType === "AMOUNT" ? <div className="space-y-2">
+                <Label htmlFor="wholesale-minimum">Compra mínima inicial (ARS)</Label>
+                <Input id="wholesale-minimum" name="wholesaleMinimumAmount" inputMode="decimal" value={formSate.wholesaleMinimumAmount} onChange={onInputChange}
+                  aria-invalid={Boolean(errors.wholesaleMinimumAmount)} aria-describedby="wholesale-minimum-help wholesale-policy-errors" placeholder="Ingresá el mínimo" />
+                <p id="wholesale-minimum-help" className="text-xs text-muted-foreground">Se exige únicamente a clientes minoristas en su primera compra mayorista. Mayor a cero, hasta dos decimales con punto.</p>
+              </div> : <div className="space-y-2">
+                <Label htmlFor="wholesale-quantity">Cantidad mínima inicial</Label>
+                <Input id="wholesale-quantity" name="wholesaleMinimumQuantity" inputMode="numeric" value={formSate.wholesaleMinimumQuantity} onChange={onInputChange}
+                  aria-invalid={Boolean(errors.wholesaleMinimumQuantity)} aria-describedby="wholesale-quantity-help wholesale-policy-errors" placeholder="Ingresá la cantidad de unidades" />
+                <p id="wholesale-quantity-help" className="text-xs text-muted-foreground">El cliente minorista obtiene condición mayorista cuando compra al menos esta cantidad de unidades. Luego puede comprar desde 1 unidad a precio mayorista.</p>
+                <p className="text-xs text-muted-foreground">Se suman las cantidades de productos vendidos por unidad (UNIT), aunque sean productos diferentes.</p>
+              </div>}
+            </>}
+            <div id="wholesale-policy-errors" role="alert" className="text-sm text-destructive">
+              {errors.wholesaleQualificationType && <p>{errors.wholesaleQualificationType}</p>}
+              {errors.wholesaleMinimumAmount && <p>Importe: {errors.wholesaleMinimumAmount}</p>}
+              {errors.wholesaleMinimumQuantity && <p>Cantidad: {errors.wholesaleMinimumQuantity}</p>}
+            </div>
+            {!formSate.wholesaleEnabled && <p className="text-xs text-muted-foreground">Las nuevas ventas usarán precios minoristas. Se conservan la condición y los mínimos configurados.</p>}
           </section>
           {errors.form && <p role="alert" className="text-sm text-destructive">{errors.form}</p>}
           <div className="flex justify-end gap-2 pt-2">

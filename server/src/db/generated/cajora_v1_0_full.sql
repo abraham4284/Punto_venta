@@ -27,6 +27,8 @@
 CREATE TABLE IF NOT EXISTS `businesses` (
   `wholesale_enabled` tinyint(1) NOT NULL DEFAULT 0,
   `wholesale_minimum_amount` decimal(18,2) DEFAULT NULL,
+  `wholesale_qualification_type` enum('AMOUNT','QUANTITY') CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci NOT NULL DEFAULT 'AMOUNT',
+  `wholesale_minimum_quantity` int DEFAULT NULL,
   `idBusiness` int NOT NULL AUTO_INCREMENT,
   `name` varchar(160) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci NOT NULL,
   `slug` varchar(180) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci NOT NULL,
@@ -1207,7 +1209,7 @@ CALL sp_add_check_if_not_exists('sale_return_items', 'chk_return_item', 'ALTER T
 CALL sp_add_check_if_not_exists('sale_refunds', 'chk_refund_amount', 'ALTER TABLE `sale_refunds` ADD CONSTRAINT `chk_refund_amount` CHECK (amount > 0 AND ((idCashSession IS NULL AND idCashMovement IS NULL) OR (idCashSession IS NOT NULL AND idCashMovement IS NOT NULL)))');
 
 -- F10.1 Wholesale pricing
-CALL sp_add_check_if_not_exists('businesses', 'chk_business_wholesale', 'ALTER TABLE businesses ADD CONSTRAINT chk_business_wholesale CHECK (wholesale_enabled IN (0,1) AND (wholesale_minimum_amount IS NULL OR wholesale_minimum_amount > 0) AND (wholesale_enabled = 0 OR wholesale_minimum_amount IS NOT NULL))');
+CALL sp_add_check_if_not_exists('businesses', 'chk_business_wholesale', 'ALTER TABLE businesses ADD CONSTRAINT chk_business_wholesale CHECK (wholesale_enabled IN (0,1) AND wholesale_qualification_type IN (''AMOUNT'',''QUANTITY'') AND (wholesale_minimum_amount IS NULL OR wholesale_minimum_amount > 0) AND (wholesale_minimum_quantity IS NULL OR wholesale_minimum_quantity > 0) AND (wholesale_enabled = 0 OR (wholesale_qualification_type = ''AMOUNT'' AND wholesale_minimum_amount IS NOT NULL) OR (wholesale_qualification_type = ''QUANTITY'' AND wholesale_minimum_quantity IS NOT NULL)))');
 CALL sp_add_check_if_not_exists('customers', 'chk_customer_pricing_tier', 'ALTER TABLE customers ADD CONSTRAINT chk_customer_pricing_tier CHECK ((pricing_tier = ''RETAIL'' AND wholesale_since IS NULL) OR (pricing_tier = ''WHOLESALE'' AND wholesale_since IS NOT NULL))');
 CALL sp_add_check_if_not_exists('sales', 'chk_sale_wholesale_customer', 'ALTER TABLE sales ADD CONSTRAINT chk_sale_wholesale_customer CHECK (pricing_type IS NULL OR pricing_type <> ''WHOLESALE'' OR idCustomer IS NOT NULL)');
 
@@ -3521,6 +3523,8 @@ BEGIN
     business_type,
     wholesale_enabled,
     wholesale_minimum_amount,
+    wholesale_qualification_type,
+    wholesale_minimum_quantity,
     status,
     is_active,
     created_at,
@@ -3545,7 +3549,9 @@ CREATE PROCEDURE sp_update_business(
   IN p_update_logo_url TINYINT,
   IN p_business_type VARCHAR(100) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci,
   IN p_wholesale_enabled TINYINT,
-  IN p_wholesale_minimum_amount DECIMAL(18,2)
+  IN p_wholesale_minimum_amount DECIMAL(18,2),
+  IN p_wholesale_qualification_type VARCHAR(20),
+  IN p_wholesale_minimum_quantity INT
 )
 BEGIN
   UPDATE businesses
@@ -3559,6 +3565,8 @@ BEGIN
     business_type = COALESCE(p_business_type, business_type),
     wholesale_enabled = COALESCE(p_wholesale_enabled, wholesale_enabled),
     wholesale_minimum_amount = CASE WHEN p_wholesale_enabled IS NULL THEN wholesale_minimum_amount ELSE p_wholesale_minimum_amount END,
+    wholesale_qualification_type = CASE WHEN p_wholesale_enabled IS NULL THEN wholesale_qualification_type ELSE COALESCE(p_wholesale_qualification_type, 'AMOUNT') END,
+    wholesale_minimum_quantity = CASE WHEN p_wholesale_enabled IS NULL OR p_wholesale_qualification_type IS NULL THEN wholesale_minimum_quantity ELSE p_wholesale_minimum_quantity END,
     updated_at = NOW()
   WHERE idBusiness = p_idBusiness
     AND is_active = 1;
@@ -3571,6 +3579,8 @@ BEGIN
     business_type,
     wholesale_enabled,
     wholesale_minimum_amount,
+    wholesale_qualification_type,
+    wholesale_minimum_quantity,
     status,
     is_active,
     created_at,
@@ -8627,7 +8637,9 @@ BEGIN
     b.logo_url,
     b.business_type,
     b.wholesale_enabled,
-    b.wholesale_minimum_amount
+    b.wholesale_minimum_amount,
+    b.wholesale_qualification_type,
+    b.wholesale_minimum_quantity
   FROM businesses b
   WHERE b.slug = p_business_slug
     AND b.is_active = 1

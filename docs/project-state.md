@@ -1,5 +1,7 @@
 # Estado vigente de Cajora
 
+Al 2026-11-29, política mayorista inicial por importe o cantidad implementada sobre `dc35ba1` en `dev`. Una sola condición por negocio; QUANTITY acumula cantidades UNIT entre productos; clientes WHOLESALE existentes/manuales no repiten el mínimo. Mi Empresa y Ventas consumen ambos modos; contrato público ampliado. Migración 009 preparada, sin aplicar, y smoke real pendiente. [Evidencias y rollout](wholesale-qualification-policy-validation.md).
+
 Al 2026-11-29, Reposición 2.0 implementada sobre `9718c51` en `dev`: filtros explícitos por producto/código, categorías, depósito, estado crítico y rango; carrito independiente de Compras con snapshots y cantidades editables, persistido en sessionStorage por negocio/usuario; impresión A4 con fotos y fallback acotado. [Validaciones y límites](restock-v2-validation.md). Pendiente reimportar `sp_get_critical_stock_report` de siete parámetros y ejecutar smoke autorizado por ambiente; no se aplicó SQL.
 
 Al 2026-11-25, calendario comercial corregido sobre `2644ce6` en `dev`. El operador confirma DATETIME en hora argentina. Historial de Ventas/Compras usa fin exclusivo y Dashboard comparte límites comerciales. Lecturas y presentación afectadas usan `America/Argentina/Tucuman`. 347 tests backend, 29 frontend, builds/typecheck y baseline aprobados. SQL y gate real pendientes. [Evidencias](sales-dashboard-business-date-validation.md).

@@ -50,7 +50,7 @@ describe("catalog SQL search contract (file-only, not SQL execution)", function 
 beforeEach(function reset() {
   mocks.query.mockReset();
   mocks.query.mockImplementation(async function query(sql: string) {
-    if (sql.includes("sp_storefront_get_catalog")) return [[[{ name: "Tenant", slug: "selected-tenant", wholesale_enabled: 0, wholesale_minimum_amount: null }]]];
+    if (sql.includes("sp_storefront_get_catalog")) return [[[{ name: "Tenant", slug: "selected-tenant", wholesale_enabled: 0, wholesale_minimum_amount: null, wholesale_qualification_type: "AMOUNT", wholesale_minimum_quantity: null }]]];
     return [[[], [{ totalRecords: 0 }]]];
   });
 });

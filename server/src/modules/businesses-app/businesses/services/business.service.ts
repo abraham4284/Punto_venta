@@ -9,6 +9,8 @@ import type {
 const mapBusiness = (business: BusinessDbRow): BusinessResponse => ({
   idBusiness: business.idBusiness,
   wholesaleEnabled: Boolean(business.wholesale_enabled),
+  wholesaleQualificationType: business.wholesale_qualification_type,
+  wholesaleMinimumQuantity: business.wholesale_minimum_quantity == null ? null : Number(business.wholesale_minimum_quantity),
   wholesaleMinimumAmount: business.wholesale_minimum_amount == null ? null : Number(business.wholesale_minimum_amount),
   name: business.name,
   slug: business.slug,
@@ -44,7 +46,7 @@ export const updateBusinessService = async (
 ): Promise<BusinessResponse> => {
   try {
     const [rows] = await pool.query<RowDataPacket[]>(
-      "CALL sp_update_business(?, ?, ?, ?, ?, ?, ?, ?)",
+      "CALL sp_update_business(?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
       [
         idBusiness,
         data.name ?? null,
@@ -54,6 +56,8 @@ export const updateBusinessService = async (
         data.businessType ?? null,
         data.wholesaleEnabled === undefined ? null : Number(data.wholesaleEnabled),
         data.wholesaleMinimumAmount ?? null,
+        data.wholesaleQualificationType ?? null,
+        data.wholesaleMinimumQuantity ?? null,
       ],
     );
 

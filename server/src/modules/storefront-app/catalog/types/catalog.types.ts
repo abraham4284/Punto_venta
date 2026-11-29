@@ -7,6 +7,8 @@ import type {
 } from "@/shared/product-sale-mode.js";
 
 export interface PublicCatalogBusinessDbRow extends RowDataPacket {
+  wholesale_qualification_type: "AMOUNT" | "QUANTITY";
+  wholesale_minimum_quantity: number | null;
   wholesale_enabled: number;
   wholesale_minimum_amount: string | number | null;
   name: string;
@@ -16,7 +18,8 @@ export interface PublicCatalogBusinessDbRow extends RowDataPacket {
 }
 
 export interface PublicCatalogBusiness {
-  pricing: { wholesaleEnabled: boolean; wholesaleMinimumAmount: number | null };
+  pricing: { wholesaleEnabled: boolean; wholesaleMinimumAmount: number | null;
+    wholesaleQualificationType: "AMOUNT" | "QUANTITY"; wholesaleMinimumQuantity: number | null };
   name: string;
   slug: string;
   logoUrl: string | null;

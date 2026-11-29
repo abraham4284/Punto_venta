@@ -56,7 +56,11 @@ export const BUSINESS_TYPE_OPTIONS: { value: BusinessType; label: string }[] = [
   { value: "OTRO", label: "Otro rubro" },
 ];
 
+export type WholesaleQualificationType = "AMOUNT" | "QUANTITY";
+
 export interface BusinessResponse {
+  wholesaleQualificationType: WholesaleQualificationType;
+  wholesaleMinimumQuantity: number | null;
   wholesaleEnabled: boolean;
   wholesaleMinimumAmount: number | null;
   idBusiness: number;
@@ -69,6 +73,8 @@ export interface BusinessResponse {
 }
 
 export interface UpdateBusinessBody {
+  wholesaleQualificationType: WholesaleQualificationType;
+  wholesaleMinimumQuantity: number | null;
   wholesaleEnabled: boolean;
   wholesaleMinimumAmount: number | null;
   name: string;
@@ -78,6 +84,8 @@ export interface UpdateBusinessBody {
 }
 
 export interface BusinessFormValues {
+  wholesaleQualificationType: WholesaleQualificationType;
+  wholesaleMinimumQuantity: string;
   wholesaleEnabled: boolean;
   wholesaleMinimumAmount: string;
   name: string;

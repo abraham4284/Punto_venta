@@ -13,6 +13,8 @@ BEGIN
     business_type,
     wholesale_enabled,
     wholesale_minimum_amount,
+    wholesale_qualification_type,
+    wholesale_minimum_quantity,
     status,
     is_active,
     created_at,
@@ -37,7 +39,9 @@ CREATE PROCEDURE sp_update_business(
   IN p_update_logo_url TINYINT,
   IN p_business_type VARCHAR(100) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci,
   IN p_wholesale_enabled TINYINT,
-  IN p_wholesale_minimum_amount DECIMAL(18,2)
+  IN p_wholesale_minimum_amount DECIMAL(18,2),
+  IN p_wholesale_qualification_type VARCHAR(20),
+  IN p_wholesale_minimum_quantity INT
 )
 BEGIN
   UPDATE businesses
@@ -51,6 +55,8 @@ BEGIN
     business_type = COALESCE(p_business_type, business_type),
     wholesale_enabled = COALESCE(p_wholesale_enabled, wholesale_enabled),
     wholesale_minimum_amount = CASE WHEN p_wholesale_enabled IS NULL THEN wholesale_minimum_amount ELSE p_wholesale_minimum_amount END,
+    wholesale_qualification_type = CASE WHEN p_wholesale_enabled IS NULL THEN wholesale_qualification_type ELSE COALESCE(p_wholesale_qualification_type, 'AMOUNT') END,
+    wholesale_minimum_quantity = CASE WHEN p_wholesale_enabled IS NULL OR p_wholesale_qualification_type IS NULL THEN wholesale_minimum_quantity ELSE p_wholesale_minimum_quantity END,
     updated_at = NOW()
   WHERE idBusiness = p_idBusiness
     AND is_active = 1;
@@ -63,6 +69,8 @@ BEGIN
     business_type,
     wholesale_enabled,
     wholesale_minimum_amount,
+    wholesale_qualification_type,
+    wholesale_minimum_quantity,
     status,
     is_active,
     created_at,

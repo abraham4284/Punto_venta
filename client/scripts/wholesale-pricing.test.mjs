@@ -10,7 +10,7 @@ const deps = (text) => text.replaceAll('from "decimal.js"', `from "${import.meta
 const h = await import(url(deps(compile(source("sales/helpers/wholesale-pricing.helpers.ts")))));
 const businessTypes = url(compile(source("businesses/types/index.ts")));
 const form = await import(url(deps(compile(source("businesses/validations/businesses.validations.ts"))).replaceAll('from "../types"', `from "${businessTypes}"`)));
-const policy = { wholesaleEnabled: true, wholesaleMinimumAmount: 50000 };
+const policy = { wholesaleEnabled: true, wholesaleMinimumAmount: 50000, wholesaleQualificationType: "AMOUNT", wholesaleMinimumQuantity: null };
 const customer = (pricingTier = "RETAIL") => ({ idCustomer: 1, fullName: "Cliente de prueba", pricingTier, isActive: true, wholesaleSince: pricingTier === "WHOLESALE" ? "2026-01-01T12:00:00Z" : null });
 const item = (quantity = 5, priceWholesale = 10000) => ({ idProduct: 1, name: "Producto", priceSale: 15000, priceWholesale, quantity, unitType: "UNIT", stockQuantity: 100, discountPercent: 0, discountAmount: 0, total: 0, subtotalBeforeDiscount: 0, unitPrice: 0 });
 const pricing = (items = [item()], client = customer(), business = policy) => h.getWholesalePricing(business, client, items);
@@ -82,11 +82,79 @@ for (const code of ["WHOLESALE_DISABLED", "WHOLESALE_CUSTOMER_REQUIRED", "WHOLES
 test("concurrent conflict preserves same-key retry without policy refresh", () => assert.equal(h.salePricingError("SALE_CONCURRENT_CHANGE").refresh, false));
 test("unknown code never becomes raw SQL display text", () => assert.equal(h.salePricingError("SELECT secret FROM business"), null));
 
-const validForm = { name: "Empresa", slug: "empresa", logoUrl: null, businessType: "PRODUCTOS", wholesaleEnabled: true, wholesaleMinimumAmount: "50000" };
+const validForm = { wholesaleQualificationType: "AMOUNT", wholesaleMinimumQuantity: "", name: "Empresa", slug: "empresa", logoUrl: null, businessType: "PRODUCTOS", wholesaleEnabled: true, wholesaleMinimumAmount: "50000" };
 for (const value of ["", "0", "-1", "NaN", "Infinity", "1e5", "1.001", "999999999999.991", "1000000000000", "1,50"]) test(`settings reject invalid minimum ${value}`, () => assert.equal(form.businessFormSchema.safeParse({ ...validForm, wholesaleMinimumAmount: value }).success, false));
 for (const value of ["0.01", "50000", " 50.25 ", "999999999999.99"]) test(`settings accept ${value} as numeric payload`, () => assert.equal(form.businessFormSchema.parse({ ...validForm, wholesaleMinimumAmount: value }).wholesaleMinimumAmount, Number(value)));
 test("disabled settings always send enabled/minimum pair with NULL", () => {
   const result = form.businessFormSchema.parse({ ...validForm, wholesaleEnabled: false, wholesaleMinimumAmount: "" });
   assert.equal(result.wholesaleEnabled, false); assert.equal(result.wholesaleMinimumAmount, null);
 });
-test("settings payload contains no tenant or customer pricing tier", () => assert.deepEqual(Object.keys(form.businessFormSchema.parse(validForm)).sort(), ["businessType", "logoUrl", "name", "slug", "wholesaleEnabled", "wholesaleMinimumAmount"].sort()));
+test("settings payload contains no tenant or customer pricing tier", () => assert.deepEqual(Object.keys(form.businessFormSchema.parse(validForm)).sort(), ["businessType", "logoUrl", "name", "slug", "wholesaleEnabled", "wholesaleMinimumAmount", "wholesaleQualificationType", "wholesaleMinimumQuantity"].sort()));
+
+const quantityPolicy = { ...policy, wholesaleQualificationType: "QUANTITY", wholesaleMinimumQuantity: 3 };
+for (const q of [1, 2, 3, 4]) test(`QUANTITY counts ${q} units and ignores inactive amount`, () => {
+  const result = pricing([item(q)], customer(), { ...quantityPolicy, wholesaleMinimumAmount: 1 });
+  assert.equal(result.effectivePricingType, q >= 3 ? "WHOLESALE" : "RETAIL");
+  assert.equal(result.wholesaleCandidateQuantity, q); assert.equal(result.quantityRemaining, Math.max(3 - q, 0));
+  assert.equal(result.amountRemaining, null);
+});
+test("different UNIT products accumulate quantities, measured goods never count as units", () => {
+  assert.equal(pricing([item(2), { ...item(1), idProduct: 2 }], customer(), quantityPolicy).qualifiesForPromotion, true);
+  const result = pricing([item(2), { ...item(1), idProduct: 2, unitType: "KG" }], customer(), quantityPolicy);
+  assert.equal(result.wholesaleCandidateQuantity, 2); assert.equal(result.qualifiesForPromotion, false);
+  assert.equal(pricing([item(1), { ...item(1), idProduct: 2 }], customer(), quantityPolicy).qualifiesForPromotion, false);
+});
+for (const active of [policy, quantityPolicy]) test(`manual/existing WHOLESALE bypasses ${active.wholesaleQualificationType}`, () => {
+  const result = pricing([item(1)], customer("WHOLESALE"), active);
+  assert.equal(result.effectivePricingType, "WHOLESALE"); assert.equal(result.requiresWholesalePrice, true);
+  assert.equal(result.qualifiesForPromotion, false); assert.equal(result.amountRemaining, null); assert.equal(result.quantityRemaining, null);
+});
+for (const value of [null, 0, -1, 1.5, NaN, Infinity, 2147483648]) test(`invalid stored quantity ${value} fails closed`, () => {
+  const result = pricing([item(5)], customer(), { ...quantityPolicy, wholesaleMinimumQuantity: value });
+  assert.equal(result.effectivePricingType, "RETAIL"); assert.ok(result.blockReason);
+});
+for (const value of ["", "0", "-1", "1.5", "NaN", "Infinity", "1e2", "2147483648"]) test(`settings rejects quantity ${value}`, () => {
+  assert.equal(form.businessFormSchema.safeParse({ ...validForm, wholesaleQualificationType: "QUANTITY", wholesaleMinimumQuantity: value }).success, false);
+});
+test("settings quantity accepts null inactive amount, preserves inactive settings while disabled", () => {
+  const result = form.businessFormSchema.parse({ ...validForm, wholesaleQualificationType: "QUANTITY", wholesaleMinimumQuantity: "3", wholesaleMinimumAmount: "" });
+  assert.equal(result.wholesaleMinimumQuantity, 3); assert.equal(result.wholesaleMinimumAmount, null);
+  const disabled = form.businessFormSchema.parse({ ...validForm, wholesaleEnabled: false, wholesaleMinimumQuantity: "3" });
+  assert.equal(disabled.wholesaleMinimumQuantity, 3); assert.equal(disabled.wholesaleMinimumAmount, 50000);
+  assert.equal(form.businessFormSchema.safeParse({ ...validForm, wholesaleQualificationType: "QUANTITY", wholesaleMinimumQuantity: "3", wholesaleMinimumAmount: "-1" }).success, false);
+});
+test("unknown policy cannot silently select the amount threshold", () => {
+  assert.ok(pricing([item(10)], customer(), { ...quantityPolicy, wholesaleQualificationType: "OR" }).blockReason);
+});
+test("quantity mode retains inactive-customer, missing-price and invalid-quantity blockers", () => {
+  assert.ok(pricing([item(3)], { ...customer(), isActive: false }, quantityPolicy).blockReason);
+  assert.ok(pricing([item(1, null)], customer("WHOLESALE"), quantityPolicy).blockReason);
+  assert.ok(pricing([item(3.5)], customer(), quantityPolicy).blockReason);
+  for (const tier of ["RETAIL", "WHOLESALE"]) assert.equal(pricing([item(10)], customer(tier), { ...quantityPolicy, wholesaleEnabled: false }).effectivePricingType, "RETAIL");
+});
+test("frontend/backend agree across policies, existing tiers and measured quantities", async () => {
+  const backendSource = readFileSync(new URL("../../server/src/modules/businesses-app/sales/helpers/wholesale-pricing.helper.ts", import.meta.url), "utf8");
+  const { applyWholesalePricing } = await import(url(deps(compile(backendSource))));
+  for (const active of [policy, quantityPolicy]) {
+    for (const tier of ["RETAIL", "WHOLESALE"]) {
+      for (const q of [1, 2, 3, 4, 5, 6]) {
+        for (const unit of ["UNIT", "KG"]) {
+          const items = [{ ...item(q), unitType: unit }];
+          const result = pricing(items, customer(tier), active);
+          const updates = [];
+          const connection = { query: async (sql, params) => {
+            if (sql.includes("FROM businesses")) return [[{ wholesale_enabled: 1, wholesale_qualification_type: active.wholesaleQualificationType, wholesale_minimum_amount: active.wholesaleMinimumAmount, wholesale_minimum_quantity: active.wholesaleMinimumQuantity }]];
+            if (sql.includes("FROM customers")) return [[{ pricing_tier: tier, is_active: 1 }]];
+            if (sql.includes("FROM products")) return [[{ price_wholesale: 10000, unit_type: unit }]];
+            updates.push([sql, params]); return [[]];
+          } };
+          const promise = applyWholesalePricing(connection, { pricingType: "WHOLESALE", idBusiness: 7, idCustomer: 1, items: items.map((row) => ({ ...row, unitPrice: row.priceWholesale })) }, 20);
+          if (result.effectivePricingType === "WHOLESALE") {
+            await promise;
+            assert.equal(updates.some(([sql]) => sql.includes("UPDATE customers")), tier === "RETAIL");
+          } else await assert.rejects(promise, { code: "WHOLESALE_MINIMUM_NOT_REACHED" });
+        }
+      }
+    }
+  }
+});
