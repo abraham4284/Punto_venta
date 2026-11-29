@@ -1,5 +1,7 @@
 # Reposición 2.0 — implementación y validación
 
+> El registro de implementación se conserva como evidencia histórica. Ver el estado operativo vigente en «Actualización operativa posterior — 2026-11-29», al final.
+
 Fecha: 2026-11-29. Base: `9718c51`, rama `dev`. Implementación validada sin DB y en navegador con fixtures; instalación SQL y smoke real pendientes. No se cambió de rama ni se ejecutaron operaciones Git de escritura.
 
 ## Alcance y archivos
@@ -65,11 +67,11 @@ Reutiliza `prepareInventoryImages`: load/error/cache y timeout global de seis se
 
 ## Pendientes y despliegue
 
-Local: SQL pendiente. Test/QA: SQL pendiente. Producción: SQL pendiente. Ninguna conexión, migración ni aplicación SQL realizada en esta tarea. Confirmaciones históricas de sincronización no cubren este cambio nuevo.
+Estado vigente al 2026-11-29: SQL y despliegue cerrados según confirmación del operador. sp_get_critical_stock_report de siete parámetros sincronizado en Local, Test/QA y Producción, con backend/frontend compatibles desplegados. Durante la implementación Codex no conectó ni aplicó SQL; la sincronización es confirmación posterior del operador, no una verificación directa del agente.
 
-Con destino verificado, autorización del operador y respaldo de la definición actual, reimportar el bloque completo DROP/DELIMITER/CREATE de `sp_get_critical_stock_report` desde stock.sql. Coordinar su instalación y el backend de siete binds en una ventana: combinar versiones de cinco y siete entradas falla. No instalar el baseline sobre una DB existente.
+Para futuras reaplicaciones autorizadas, con destino verificado y respaldo de la definición actual, reimportar el bloque completo DROP/DELIMITER/CREATE de `sp_get_critical_stock_report` desde stock.sql. Coordinar su instalación y el backend de siete binds en una ventana: combinar versiones de cinco y siete entradas falla. No instalar el baseline sobre una DB existente.
 
-Después, smoke autenticado HTTP/MySQL con filtros combinados, categoría ajena y permisos reales; confirmar comportamiento de índices/tiempo con volúmenes reales y fotos del CDN. La suite actual verifica SQL como fuente y no certifica ejecución ni planes de consulta de MySQL/MariaDB. Impresión física A4 y prueba sobre Safari/Firefox pendientes. No se marca cerrada la fase operativa.
+Después, smoke autenticado HTTP/MySQL con filtros combinados, categoría ajena y permisos reales; confirmar comportamiento de índices/tiempo con volúmenes reales y fotos del CDN. La suite actual verifica SQL como fuente y no certifica ejecución ni planes de consulta de MySQL/MariaDB. Impresión física A4 y prueba sobre Safari/Firefox pendientes. Implementación y rollout confirmados; estas validaciones reales continúan abiertas.
 
 Commit sugerido (solo texto):
 
@@ -81,3 +83,9 @@ feat(stock): agregar reposición acumulable con filtros y PDF con imágenes
 - Imprimir planilla A4 con fotos y preservar Excel y carrito de compras.
 - Agregar pruebas DB-free, baseline y documentación de despliegue.
 ```
+
+## Actualización operativa posterior — 2026-11-29
+
+El operador confirma sp_get_critical_stock_report de **siete parámetros** sincronizado en **Local**, **Test/QA** y **Producción**, y backend/frontend compatibles promovidos en dev/qa/master y desplegados en producción. Estado: **DEPLOYED / DB SYNCHRONIZED**.
+
+Esta confirmación reemplaza el pendiente operativo de aplicación SQL; no cambia la evidencia de implementación sin DB ni certifica ejecución del smoke HTTP/MySQL real. Continúan pendientes smoke con sesión/permisos reales, planes de consulta, fotos CDN reales, impresión física A4 y Safari/Firefox. Codex solo actualizó Markdown en esta tarea; no conectó a DB, ejecutó SQL ni realizó despliegues.

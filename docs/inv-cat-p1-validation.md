@@ -1,5 +1,7 @@
 # INV-CAT-P1 — Filtro multicategoría y datos de exportación
 
+> El registro de implementación se conserva como evidencia histórica. Ver el estado operativo vigente en «Actualización operativa posterior — 2026-11-29», al final.
+
 Implementado y validado sin DB el 2026-11-14. Checkout `dev`, HEAD inicial `fffadfd` y árbol inicial limpio. Integración MySQL y QA pendientes.
 
 ## Contrato y alcance
@@ -23,9 +25,15 @@ Las pruebas montan rutas Express con autenticación simulada, ejecutan el middle
 
 ## Verificaciones pendientes
 
-- Con autorización, aplicar y verificar ambas firmas según el orden de despliegue y rollback documentado. Confirmar motor y versión de cada ambiente. [Operación de DB](database.md).
+- Aplicación y despliegue confirmados por el operador al 2026-11-29 en Local, Test/QA y Producción. Sigue pendiente verificación directa de firmas/motor/versión como parte del gate autorizado. [Operación de DB](database.md).
 - En MySQL test, comprobar una y varias categorías combinadas con los demás filtros y la unión sin duplicados, categoría de otro negocio, producto con dos depósitos, cero, inactivos, imagen nula, orden estable, COUNT y paridad del listado con exportación.
 - Verificar por HTTP en QA un listado de 15 frente a una exportación de 35, los casos vacío, 2.000 y superior a 2.000 y los permisos efectivos de OWNER, ADMIN y SELLER. Verificar el contrato previo sin `categoryIds`.
 - Revisar el plan de las consultas de listado, COUNT y exportación con `EXPLAIN` sobre los SELECT con datos autorizados y cardinalidades representativas.
 
 Para INV-CAT-P2, usar `category-options` con `stock.view`, omitir `categoryIds` para «Todas» y solicitar `export-data` solo al preparar la planilla. El render A4 y el manejo de imagen ausente pertenecen a esa fase.
+
+## Actualización operativa posterior — 2026-11-29
+
+El operador confirma procedures/backend de filtro multicategoría y exportación sincronizados en **Local**, **Test/QA** y **Producción**, con versión desplegada. Aplicación SQL y despliegue actualizados según confirmación del operador; no es una comprobación directa de Codex.
+
+Smoke HTTP/MySQL con permisos y límites, revisión de firmas/motor y EXPLAIN siguen pendientes. Las pruebas DB-free y el registro original se mantienen sin atribuir nuevas ejecuciones a esta tarea documental.

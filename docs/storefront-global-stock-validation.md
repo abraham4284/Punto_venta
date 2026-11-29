@@ -1,5 +1,7 @@
 # T3 — Stock público global entre depósitos activos
 
+> El registro de implementación se conserva como evidencia histórica. Ver el estado operativo vigente en «Actualización operativa posterior — 2026-11-29», al final.
+
 Estado al 2026-11-11 en `dev` sobre `e02cb42`. Implementado, con aplicación SQL por ambiente y gate real pendientes.
 
 ## Comportamiento
@@ -36,3 +38,9 @@ La suite verifica los dos cuerpos instalados antes de sembrar los fixtures UUID 
 ## Aplicación y próxima fase
 
 Para cada base existente, el operador debe reimportar completo [storefront_catalog.sql](../server/src/db/procedures/storefront_catalog.sql) y verificar los dos procedures de listado y detalle. Promover local/test, QA y producción según el flujo operativo. El baseline actualizado corresponde a instalaciones limpias. T3 no requiere migración ni cambios de schema o índices. T4 QA VITRUNO es la fase siguiente. [Operación de base de datos](database.md) · [Roadmap](tasks.md).
+
+## Actualización operativa posterior — 2026-11-29
+
+El operador confirma storefront_catalog.sql compatible sincronizado en **Local**, **Test/QA** y **Producción**, con código promovido en dev/qa/master y versión desplegada. La aplicación de procedures ya no está pendiente; se conserva el informe histórico de implementación.
+
+El gate combinado de búsqueda y stock público (29 casos HTTP/MySQL) sigue preparado y sin ejecutar. No se acredita revisión de planes ni smoke productivo. La adaptación externa de catalogo-web a AMOUNT/QUANTITY es un follow-up separado, fuera de Cajora. Codex no conectó ni ejecutó SQL en esta actualización.

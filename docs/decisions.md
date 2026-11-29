@@ -109,13 +109,13 @@ Consequences: defaults negocio false/null; settings existentes business.update r
 
 ## ADR-012 — Calendario comercial y DATETIME argentino
 
-Estado implementado en código, con aplicación SQL y gate real pendientes. Fecha 2026-11-25.
+Estado al implementar: código completado, con aplicación SQL y gate real pendientes. Fecha 2026-11-25. Actualización operativa 2026-11-29: procedures sincronizados en Local, Test/QA y Producción y versión desplegada según confirmación del operador; gate real pendiente.
 
 El operador confirmó que Sales/Purchases guardan el reloj argentino en DATETIME. La zona comercial canónica es America/Argentina/Tucuman. Los filtros de días se validan como calendario y producen límites SQL inclusivo/exclusivo en ese mismo marco. Dashboard calcula una vez el período y lo pasa a SQL, sin usar el reloj de la sesión para definir hoy/mes. Los reads afectados convierten explícitamente DATETIME a instantes ISO y el frontend los representa en la zona comercial. El pool y los writes existentes conservan su configuración. [Contrato](contracts.md) · [Validación](sales-dashboard-business-date-validation.md).
 
 ## ADR-013 — Condición mayorista inicial por importe o cantidad
 
-Estado implementado y validado sin DB; rollout SQL pendiente. Fecha 2026-11-29. Amplía ADR-011.
+Estado al implementar: validado sin DB, rollout SQL pendiente. Fecha 2026-11-29. Amplía ADR-011. Actualización operativa posterior del mismo día: migración 009 y procedures sincronizados en Local, Test/QA y Producción, con versión desplegada según confirmación del operador; gate ampliado pendiente.
 
 Una sola condición activa por negocio (`wholesale_qualification_type`): AMOUNT conserva candidato monetario actual; QUANTITY suma cantidades de productos UNIT entre líneas, sin mezclar unidades medidas. Se almacenan ambos mínimos para alternar sin perder valores, pero solo se compara el activo. Configuración inválida falla cerrado. Clientes WHOLESALE existentes o manuales no repiten la condición inicial; conservan validaciones de negocio/cliente/productos y no se reescribe wholesale_since. Promoción sigue dentro de la transacción actual y replay no reevalúa condiciones.
 

@@ -1,5 +1,7 @@
 # Calendario comercial en Ventas, Compras y Dashboard
 
+> El registro de implementación se conserva como evidencia histórica. Ver el estado operativo vigente en «Actualización operativa posterior — 2026-11-29», al final.
+
 Implementado el 2026-11-25 en `dev` sobre `2644ce6`, con árbol inicial limpio. SQL preparado y gate real pendiente.
 
 ## Causa y almacenamiento confirmado
@@ -52,3 +54,9 @@ Reimportar completos sales.sql, purchases.sql y dashboard.sql, con backend/front
 Ya existen `idx_sales_business_date` y `idx_purchases_business_date`. EXPLAIN y paridad contra MySQL siguen pendientes. El smoke con API real debe confirmar 00:30, después de 21:00 y comprobantes. No se realizó QA de navegador en esta fase.
 
 La búsqueda acotada encontró CURDATE en platform_dashboard.sql y platform_businesses.sql. Su calendario SaaS requiere una revisión separada. Otros flujos del pool global deberán auditarse si presentan el mismo síntoma. Si un ambiente contiene históricos UTC mezclados con locales, investigarlos por separado antes de convertir datos.
+
+## Actualización operativa posterior — 2026-11-29
+
+El operador confirma **sales.sql**, **purchases.sql** y **dashboard.sql** sincronizados en **Local**, **Test/QA** y **Producción**, con backend/frontend compatibles promovidos y desplegados en producción. El rollout SQL/deploy anterior queda actualizado como realizado según confirmación del operador.
+
+Se conservan el informe inicial, sus comandos/resultados y las advertencias de compatibilidad para futuras instalaciones. El gate HTTP/MySQL continúa PREPARED / NOT RUN. Paridad MySQL real, EXPLAIN, smoke autenticado de 00:30 / después de 21:00 y comprobantes siguen pendientes. No se afirma verificación productiva, consulta DB ni ejecución SQL por Codex.
