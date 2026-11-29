@@ -1,0 +1,19 @@
+.restock-print-root { display: none; }
+@media print {
+  body:has(> .restock-print-root[data-ready="true"]) { margin: 0 !important; padding: 0 !important; min-height: auto !important; }
+  body:has(> .restock-print-root[data-ready="true"]) > :not(.restock-print-root) { display: none !important; }
+  .restock-print-root[data-ready="true"] { display: block !important; }
+  .restock-sheet { color: #111; background: white; font: 9pt/1.3 Arial, sans-serif; overflow-wrap: anywhere; }
+  .restock-sheet header { margin-bottom: 4mm; }
+  .restock-sheet h1 { font-size: 17pt; font-weight: bold; margin: 1mm 0; }
+  .restock-sheet p { margin: 1mm 0; }
+  .restock-sheet table { width: 100%; border-collapse: collapse; table-layout: fixed; }
+  .restock-sheet thead { display: table-header-group; }
+  .restock-sheet tr { break-inside: avoid; page-break-inside: avoid; }
+  .restock-sheet td, .restock-sheet th { border: .25mm solid #777; padding: 1mm; vertical-align: middle; text-align: left; }
+  .restock-sheet th { font-weight: bold; background: #f4f4f4; }
+  .restock-sheet img, .restock-no-image { width: 15mm; height: 15mm; object-fit: contain; display: block; margin: auto; }
+  .restock-no-image { display: grid; place-content: center; text-align: center; font-size: 7pt; }
+  .restock-sheet footer { margin-top: 5mm; break-inside: avoid; }
+  .restock-sheet footer div { border-bottom: .25mm solid #777; height: 7mm; }
+}

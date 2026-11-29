@@ -291,6 +291,8 @@ export type CriticalStockAlertStatus =
   | "CRITICAL_EQUAL";
 
 export interface CriticalStockReportResponse {
+  idProductCategory: number | null;
+  categoryName: string | null;
   idStock: number;
   idBusiness: number;
   idProduct: number;
@@ -308,6 +310,8 @@ export interface CriticalStockReportResponse {
 }
 
 export interface CriticalStockReportFilters {
+  categoryIds?: number[];
+  minQuantity?: number | null;
   maxQuantity?: number | null;
   idDeposit?: number | null;
   search?: string | null;

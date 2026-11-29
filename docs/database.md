@@ -1,5 +1,25 @@
 # Base de datos canonica
 
+## Reposición 2.0
+
+Sin cambios de schema, tablas ni migración estructural. Único procedure modificado en [stock.sql](../server/src/db/procedures/stock.sql):
+
+```sql
+sp_get_critical_stock_report(
+  p_idBusiness INT,
+  p_idDeposit INT,
+  p_searchProduct VARCHAR(160),
+  p_alertStatus VARCHAR(30),
+  p_maxQuantity DECIMAL(18,2),
+  p_minQuantity DECIMAL(18,2),
+  p_categoryIds JSON
+)
+```
+
+Los cinco parámetros anteriores conservan orden; mínimo y categorías JSON se agregan al final. El service serializa IDs o envía NULL sin categorías. Se incorporan categoría y nombre mediante LEFT JOIN con negocio, sin alterar la selección crítica/activa ni los estados. El carrito solo utiliza sessionStorage del frontend.
+
+Baseline regenerado y validado estáticamente; no instalado. Con autorización explícita y destino verificado, respaldar la definición anterior y reimportar el bloque completo de `sp_get_critical_stock_report` (DROP, DELIMITER, CREATE, cierre) desde `stock.sql`. Coordinar una ventana con despliegue del backend de siete binds: mezclar backend/procedure viejos y nuevos produce error de aridad. No ejecutar el baseline sobre una DB existente. Local, test/QA y producción: aplicación pendiente, sin conexión ni SQL ejecutados en esta tarea. Ver [evidencias y smoke pendiente](restock-v2-validation.md).
+
 ## Calendario comercial de Ventas y Dashboard
 
 El operador confirmó DATETIME guardados en hora argentina. Sales/Purchases usan NOW() y el pool no declara timezone. La corrección mantiene los writes y aplica conversión explícita solo en lecturas afectadas. Los límites se pasan como strings SQL argentinos, con inicio inclusivo y fin exclusivo.

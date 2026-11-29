@@ -289,13 +289,15 @@ export async function getCriticalStockReportService(
   filters: CriticalStockReportFilters,
 ): Promise<CriticalStockReportResponse[]> {
   const [rows] = await pool.query<RowDataPacket[]>(
-    "CALL sp_get_critical_stock_report(?, ?, ?, ?, ?)",
+    "CALL sp_get_critical_stock_report(?, ?, ?, ?, ?, ?, ?)",
     [
       filters.idBusiness,
       filters.idDeposit ?? null,
       filters.searchProduct ?? null,
       filters.alertStatus ?? null,
       filters.maxQuantity ?? null,
+      filters.minQuantity ?? null,
+      filters.categoryIds?.length ? JSON.stringify(filters.categoryIds) : null,
     ],
   );
 
@@ -303,6 +305,8 @@ export async function getCriticalStockReportService(
 
   return (result[0] ?? []).map(function mapCriticalStock(row) {
     return {
+      idProductCategory: row.idProductCategory === null ? null : Number(row.idProductCategory),
+      categoryName: row.category_name,
       idStock: row.idStock,
       idBusiness: row.idBusiness,
       idProduct: row.idProduct,

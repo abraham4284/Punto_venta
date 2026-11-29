@@ -1,4 +1,5 @@
-import { Package, PackagePlus } from "lucide-react";
+import { RestockPhoto } from "./RestockPhoto";
+import { PackagePlus } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import {
@@ -23,6 +24,8 @@ interface CriticalStockTableProps {
   onToggleRow: (item: CriticalStockReportResponse) => void;
   onToggleAll: () => void;
   onAddToPurchase: (item: CriticalStockReportResponse) => void;
+  restockKeys: string[];
+  onAddToRestock: (item: CriticalStockReportResponse) => void;
 }
 
 const formatNumber = (value: number) => {
@@ -68,6 +71,8 @@ export const CriticalStockTable = ({
   onToggleRow,
   onToggleAll,
   onAddToPurchase,
+  restockKeys,
+  onAddToRestock,
 }: CriticalStockTableProps) => {
   const visibleKeys = data.map(getRowKey);
   const selectedVisibleCount = visibleKeys.filter((key) =>
@@ -147,22 +152,13 @@ export const CriticalStockTable = ({
                     </TableCell>
                     <TableCell>
                       <div className="flex items-center gap-3">
-                        <div className="flex h-12 w-12 shrink-0 items-center justify-center overflow-hidden rounded-md border bg-muted">
-                          {item.imageUrl ? (
-                            <img
-                              src={item.imageUrl}
-                              alt={item.productName}
-                              className="h-full w-full object-cover"
-                            />
-                          ) : (
-                            <Package className="h-5 w-5 text-muted-foreground" />
-                          )}
-                        </div>
+                        <RestockPhoto key={item.imageUrl} imageUrl={item.imageUrl} />
                         <div className="min-w-48">
                           <p className="font-medium">{item.productName}</p>
                           <p className="text-xs text-muted-foreground">
                             {item.barcode || "Sin codigo"}
                           </p>
+                          <p className="text-xs text-muted-foreground">{item.categoryName || "Sin categoría"}</p>
                         </div>
                       </div>
                     </TableCell>
@@ -183,6 +179,12 @@ export const CriticalStockTable = ({
                       </Badge>
                     </TableCell>
                     <TableCell className="text-right">
+                      <div className="flex flex-col items-end gap-2">
+                      <Button type="button" size="sm" variant="outline" disabled={restockKeys.includes(rowKey)}
+                        aria-label={`Agregar ${item.productName} en ${item.depositName} a reposición`}
+                        onClick={() => onAddToRestock(item)}>
+                        {restockKeys.includes(rowKey) ? "En carrito" : "Agregar a reposición"}
+                      </Button>
                       {canCreatePurchase ? (
                         <Button
                           type="button"
@@ -191,13 +193,14 @@ export const CriticalStockTable = ({
                           onClick={() => onAddToPurchase(item)}
                         >
                           <PackagePlus className="mr-2 h-4 w-4" />
-                          Agregar
+                          Agregar a compra
                         </Button>
                       ) : (
                         <span className="text-sm text-muted-foreground">
                           Solo lectura
                         </span>
                       )}
+                      </div>
                     </TableCell>
                   </TableRow>
                 );
