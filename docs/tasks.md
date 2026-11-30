@@ -1,5 +1,8 @@
 # Roadmap operativo
 
+- [x] Etiquetas grandes con foto — DTO aditivo imageUrl, A4 2 × 5 de 95,5 × 54 mm, foto de 28 mm activa por defecto, precarga/decode y fallback con timeout. Tests DB-free, builds, lint acotado y QA PDF con fixtures aprobados. [Evidencias](product-price-labels-validation.md).
+- [ ] Etiquetas con foto — desplegar backend/frontend y ejecutar smoke con imágenes reales e impresión física a escala 100%; sin SQL que aplicar.
+
 - [x] Calculadora auxiliar de precios por recargo — Decimal.js, coma/punto y dos decimales en alta/edición y ajuste rápido de Productos; aplicación explícita y edición posterior. Flujo de precios costo → calculadora opcional → precios finales editables. ProductModalForm responsive por secciones, columnas desde md y footer sticky; QA a 390/768/1366/1920 px. Pruebas, build, lint acotado y QA con API simulada aprobados. Frontend solamente; lint global conserva deuda ajena. [Evidencias](product-price-calculator-validation.md).
 
 - [x] Catálogo público unitType — extensión aditiva en listado/detalle, tipado canónico y pruebas DB-free aprobadas. Sin cambio de firma, schema ni migración. [Evidencias](storefront-unit-type-validation.md).

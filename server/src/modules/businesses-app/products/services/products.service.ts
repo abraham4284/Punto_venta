@@ -31,6 +31,7 @@ interface ProductPriceLabelRow extends RowDataPacket {
   name: string;
   barcode: string | null;
   category_name: string;
+  image_url: string | null;
   price_sale: string | number;
   price_wholesale: string | number | null;
   is_active: number;
@@ -61,7 +62,7 @@ export async function getProductPriceLabelsService(
   }
   params.push(PRODUCT_PRICE_LABEL_EXPORT_LIMIT + 1);
   const [rows] = await pool.query<ProductPriceLabelRow[]>(
-    `SELECT p.idProduct, p.name, p.barcode, pc.name AS category_name,
+    `SELECT p.idProduct, p.name, p.barcode, p.image_url, pc.name AS category_name,
        p.price_sale, p.price_wholesale, p.is_active
      FROM products p
      INNER JOIN product_categories pc
@@ -76,7 +77,7 @@ export async function getProductPriceLabelsService(
     items: rows.map(function mapLabel(row) {
       return {
         idProduct: row.idProduct, name: row.name, barcode: row.barcode,
-        categoryName: row.category_name, priceSale: Number(row.price_sale),
+        categoryName: row.category_name, imageUrl: row.image_url, priceSale: Number(row.price_sale),
         priceWholesale: row.price_wholesale === null ? null : Number(row.price_wholesale),
         isActive: Boolean(row.is_active),
       };

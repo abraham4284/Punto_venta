@@ -21,7 +21,7 @@ import routes from "@/modules/businesses-app/products/routes/products.routes.js"
 const app = express().use("/api", routes);
 const path = "/api/products/price-labels";
 const row = { idProduct: 3, name: "Auriculares", barcode: null, category_name: "Audio",
-  price_sale: "12500.00", price_wholesale: null, is_active: 0, priceCost: "secret" };
+  image_url: "https://example.test/product.jpg", price_sale: "12500.00", price_wholesale: null, is_active: 0, priceCost: "secret" };
 
 beforeEach(function reset() {
   vi.resetAllMocks(); permission.mockResolvedValue(true); query.mockResolvedValue([[row]]);
@@ -33,13 +33,21 @@ describe("Product price labels HTTP, DB-free", function suite() {
     const response = await get();
     expect(response.status, response.text).toBe(200);
     expect(response.body).toEqual({ status: true, message: "Productos para etiquetas obtenidos correctamente",
-      data: { items: [{ idProduct: 3, name: row.name, barcode: null, categoryName: "Audio", priceSale: 12500, priceWholesale: null, isActive: false }], totalRecords: 1 } });
+      data: { items: [{ idProduct: 3, name: row.name, barcode: null, categoryName: "Audio", imageUrl: row.image_url, priceSale: 12500, priceWholesale: null, isActive: false }], totalRecords: 1 } });
     const [sql, params] = query.mock.calls[0];
     expect(params).toEqual([7, 2001]);
     expect(sql).toContain("pc.idBusiness = p.idBusiness");
     expect(sql).toContain("WHERE p.idBusiness = ?");
     expect(sql).toContain("ORDER BY pc.name ASC, p.name ASC, p.idProduct ASC");
+    expect(sql).toContain("p.image_url");
     expect(sql).not.toMatch(/price_cost|stock|supplier|rich_content/);
+  });
+  it("returns null for a missing main image without leaking private fields", async function noImage() {
+    query.mockResolvedValue([[{ ...row, image_url: null, stock: 99, supplier: "private", richContent: "private" }]]);
+    const response = await get();
+    expect(response.body.data.items[0].imageUrl).toBeNull();
+    expect(Object.keys(response.body.data.items[0]).sort()).toEqual(
+      ["idProduct", "name", "barcode", "categoryName", "imageUrl", "priceSale", "priceWholesale", "isActive"].sort());
   });
   it.each([
     [{ search: " perfume " }, [7, "%perfume%", "%perfume%", "%perfume%", 2001]],
