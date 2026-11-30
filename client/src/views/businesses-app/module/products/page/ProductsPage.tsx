@@ -1,4 +1,6 @@
 import { useCallback, useEffect, useState } from "react";
+import { parseProductPricePayload } from "../helpers/product-pricing.helper";
+
 import { Plus, Upload } from "lucide-react";
 
 import { Meta } from "@/components/Meta";
@@ -200,6 +202,8 @@ export const ProductsPage = () => {
   ]);
 
   const handleSubmit = async (values: ProductFormValues) => {
+    const { payload: prices, errors } = parseProductPricePayload(values);
+    if (!prices) return { status: false, message: "Revisá los precios ingresados", errors: Object.entries(errors).map(([field, message]) => ({ field, message })) };
     const payload = {
       idProductCategory: Number(values.idProductCategory),
       idDeposit: Number(values.idDeposit),
@@ -208,12 +212,7 @@ export const ProductsPage = () => {
       name: values.name.trim(),
       description: values.description.trim() || null,
       imageUrl: values.imageUrl.trim() || null,
-      priceCost: Number(values.priceCost),
-      priceSale: Number(values.priceSale),
-      priceWholesale:
-        values.priceWholesale.trim() === ""
-          ? null
-          : Number(values.priceWholesale),
+      ...prices,
       unitType: values.unitType,
       saleMode: values.saleMode,
       availabilityNote: values.availabilityNote.trim() || null,
@@ -226,12 +225,7 @@ export const ProductsPage = () => {
       name: values.name.trim(),
       description: values.description.trim() || null,
       imageUrl: values.imageUrl.trim() || null,
-      priceCost: Number(values.priceCost),
-      priceSale: Number(values.priceSale),
-      priceWholesale:
-        values.priceWholesale.trim() === ""
-          ? null
-          : Number(values.priceWholesale),
+      ...prices,
       unitType: values.unitType,
       saleMode: values.saleMode,
       availabilityNote: values.availabilityNote.trim() || null,

@@ -19,6 +19,10 @@ import type {
   UpdateProductPricesPayload,
 } from "../../types/products.types";
 
+import { ProductPriceCalculator } from "../pricing/ProductPriceCalculator";
+import { getProductPriceErrors, normalizeMoneyOnBlur, parseProductPricePayload } from "../../helpers/product-pricing.helper";
+import type { ProductPriceField } from "../../helpers/product-pricing.helper";
+
 type SubmitResult = {
   status: boolean;
   message: string;
@@ -48,18 +52,6 @@ const mapErrorsToRecord = (errors: FieldError[]): Record<string, string> => {
   }, {});
 };
 
-const isInvalidPrice = (value: string): boolean => {
-  return (
-    value.trim() === "" || !Number.isFinite(Number(value)) || Number(value) < 0
-  );
-};
-
-const isInvalidOptionalPrice = (value: string): boolean => {
-  if (value.trim() === "") return false;
-
-  return !Number.isFinite(Number(value)) || Number(value) < 0;
-};
-
 export const ProductPricesModal = ({
   isOpen,
   product,
@@ -69,6 +61,7 @@ export const ProductPricesModal = ({
   const { formSate, onInputChange, setFormSate } =
     useForm<ProductPricesFormValues>(initialForm);
   const [saving, setSaving] = useState(false);
+  const [focusedPrice, setFocusedPrice] = useState<ProductPriceField | null>(null);
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [initializedProductId, setInitializedProductId] = useState<
     number | null
@@ -76,37 +69,11 @@ export const ProductPricesModal = ({
   const formIsReady =
     !isOpen || !product || initializedProductId === product.idProduct;
 
-  const liveErrors = useMemo(() => {
-    const nextErrors: Record<string, string> = {};
-
-    if (isInvalidPrice(formSate.priceCost)) {
-      nextErrors.priceCost =
-        formSate.priceCost.trim() === ""
-          ? "El precio de costo es obligatorio"
-          : "El precio de costo no puede ser negativo";
-    }
-
-    if (isInvalidPrice(formSate.priceSale)) {
-      nextErrors.priceSale =
-        formSate.priceSale.trim() === ""
-          ? "El precio de venta es obligatorio"
-          : "El precio de venta no puede ser negativo";
-    }
-
-    if (isInvalidOptionalPrice(formSate.priceWholesale)) {
-      nextErrors.priceWholesale = !Number.isFinite(
-        Number(formSate.priceWholesale),
-      )
-        ? "El precio mayorista no es válido"
-        : "El precio mayorista no puede ser negativo";
-    }
-
-    return nextErrors;
-  }, [formSate.priceCost, formSate.priceSale, formSate.priceWholesale]);
+  const liveErrors = useMemo(() => getProductPriceErrors(formSate, true), [formSate]);
 
   const visibleErrors = isOpen && formIsReady
     ? {
-        ...liveErrors,
+        ...Object.fromEntries(Object.entries(liveErrors).filter(([field]) => field !== focusedPrice)),
         ...errors,
       }
     : {};
@@ -162,14 +129,8 @@ export const ProductPricesModal = ({
       setSaving(true);
       setErrors({});
 
-      const payload: UpdateProductPricesPayload = {
-        priceCost: Number(formSate.priceCost),
-        priceSale: Number(formSate.priceSale),
-        priceWholesale:
-          formSate.priceWholesale.trim() === ""
-            ? null
-            : Number(formSate.priceWholesale),
-      };
+      const { payload, errors: priceErrors } = parseProductPricePayload(formSate, true);
+      if (!payload) { setErrors(priceErrors); return; }
 
       const result = await onSubmit(product.idProduct, payload);
 
@@ -191,7 +152,7 @@ export const ProductPricesModal = ({
   return (
     <>
       <Dialog open={isOpen} onOpenChange={handleOpenChange}>
-        <DialogContent className="sm:max-w-md">
+        <DialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-xl">
           <DialogHeader>
             <DialogTitle className="flex items-center gap-2">
               <DollarSign className="h-5 w-5 text-emerald-600" />
@@ -228,9 +189,8 @@ export const ProductPricesModal = ({
                   <Input
                     id="quickPriceCost"
                     name="priceCost"
-                    type="number"
-                    min="0"
-                    step="0.01"
+                    type="text"
+                    inputMode="decimal"
                     value={formSate.priceCost}
                     disabled={saving}
                     aria-invalid={Boolean(visibleErrors.priceCost)}
@@ -242,9 +202,15 @@ export const ProductPricesModal = ({
                         return nextErrors;
                       });
                     }}
+                    aria-describedby={visibleErrors.priceCost ? "quick-priceCost-error" : undefined}
+                    onFocus={() => setFocusedPrice("priceCost")}
+                    onBlur={() => {
+                      setFocusedPrice(null);
+                      setFormSate((current) => ({ ...current, priceCost: normalizeMoneyOnBlur(current.priceCost) }));
+                    }}
                   />
                   {visibleErrors.priceCost && (
-                    <p className="text-sm text-destructive">
+                    <p id="quick-priceCost-error" role="alert" className="text-sm text-destructive">
                       {visibleErrors.priceCost}
                     </p>
                   )}
@@ -255,9 +221,8 @@ export const ProductPricesModal = ({
                   <Input
                     id="quickPriceSale"
                     name="priceSale"
-                    type="number"
-                    min="0"
-                    step="0.01"
+                    type="text"
+                    inputMode="decimal"
                     value={formSate.priceSale}
                     disabled={saving}
                     aria-invalid={Boolean(visibleErrors.priceSale)}
@@ -269,9 +234,15 @@ export const ProductPricesModal = ({
                         return nextErrors;
                       });
                     }}
+                    aria-describedby={visibleErrors.priceSale ? "quick-priceSale-error" : undefined}
+                    onFocus={() => setFocusedPrice("priceSale")}
+                    onBlur={() => {
+                      setFocusedPrice(null);
+                      setFormSate((current) => ({ ...current, priceSale: normalizeMoneyOnBlur(current.priceSale) }));
+                    }}
                   />
                   {visibleErrors.priceSale && (
-                    <p className="text-sm text-destructive">
+                    <p id="quick-priceSale-error" role="alert" className="text-sm text-destructive">
                       {visibleErrors.priceSale}
                     </p>
                   )}
@@ -284,9 +255,8 @@ export const ProductPricesModal = ({
                   <Input
                     id="quickPriceWholesale"
                     name="priceWholesale"
-                    type="number"
-                    min="0"
-                    step="0.01"
+                    type="text"
+                    inputMode="decimal"
                     value={formSate.priceWholesale}
                     disabled={saving}
                     aria-invalid={Boolean(visibleErrors.priceWholesale)}
@@ -299,13 +269,24 @@ export const ProductPricesModal = ({
                         return nextErrors;
                       });
                     }}
+                    aria-describedby={visibleErrors.priceWholesale ? "quick-priceWholesale-error" : undefined}
+                    onFocus={() => setFocusedPrice("priceWholesale")}
+                    onBlur={() => {
+                      setFocusedPrice(null);
+                      setFormSate((current) => ({ ...current, priceWholesale: normalizeMoneyOnBlur(current.priceWholesale) }));
+                    }}
                   />
                   {visibleErrors.priceWholesale && (
-                    <p className="text-sm text-destructive">
+                    <p id="quick-priceWholesale-error" role="alert" className="text-sm text-destructive">
                       {visibleErrors.priceWholesale}
                     </p>
                   )}
                 </div>
+                {isOpen && <ProductPriceCalculator key={product?.idProduct} priceCost={formSate.priceCost} disabled={saving}
+                  onApply={(prices) => {
+                    setFormSate((current) => ({ ...current, ...prices }));
+                    setErrors((current) => { const next = { ...current }; delete next.priceSale; delete next.priceWholesale; return next; });
+                  }} />}
               </>
             )}
 
