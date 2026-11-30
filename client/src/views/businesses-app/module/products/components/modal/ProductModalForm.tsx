@@ -48,6 +48,9 @@ import {
 import type { ProductCategoryResponse } from "../../../product-categories/types/productCategories.types";
 import type { DepositResponse } from "../../../deposits/types/deposits.types";
 
+import { ProductPriceCalculator } from "../pricing/ProductPriceCalculator";
+import { normalizeMoneyOnBlur } from "../../helpers/product-pricing.helper";
+
 type SubmitResult = {
   status: boolean;
   message: string;
@@ -269,8 +272,8 @@ export const ProductModalForm = ({
 
       const result = await onSubmit(formSate);
 
-      if (!result.status && result.errors) {
-        setErrors(mapErrorsToRecord(result.errors));
+      if (!result.status) {
+        setErrors(result.errors ? mapErrorsToRecord(result.errors) : { form: result.message });
         return;
       }
 
@@ -282,296 +285,284 @@ export const ProductModalForm = ({
   };
   return (
     <Dialog open={isOpen} onOpenChange={handleOpenChange}>
-      <DialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-2xl">
-        <DialogHeader>
-          <DialogTitle>
-            {dataEdit ? "Editar producto" : "Nuevo producto"}
-          </DialogTitle>
+      <DialogContent className="flex max-h-[92vh] w-[calc(100%-2rem)] flex-col gap-0 overflow-hidden p-0 sm:max-w-3xl lg:max-w-5xl">
+        <DialogHeader className="shrink-0 px-4 pb-4 pt-5 sm:px-6">
+          <DialogTitle>{dataEdit ? "Editar producto" : "Nuevo producto"}</DialogTitle>
         </DialogHeader>
-
-        <form onSubmit={handleSubmit} className="grid gap-4">
-          <div className="grid gap-2">
-            <Label htmlFor="balance">
-              Categorias <span className="text-red-500">*</span>
-            </Label>
-            <Select
-              value={categoryValue}
-              onValueChange={(value) =>
-                handleSelectChange("idProductCategory", value)
-              }
-            >
-              <SelectTrigger className="w-full mt-2">
-                <SelectValue placeholder="Seleccione una opcion">
-                  {selectedCategoryLabel ?? "Seleccione una opcion"}
-                </SelectValue>
-              </SelectTrigger>
-              <SelectContent>
-                {categories.length > 0 ? (
-                  <SelectGroup>
-                    {categories.map((el) => (
-                      <SelectItem
-                        key={el.idProductCategory}
-                        value={String(el.idProductCategory)}
-                      >
-                        {el.name?.trim() || "Sin nombre"}
-                      </SelectItem>
-                    ))}
-                  </SelectGroup>
-                ) : (
-                  <SelectGroup>
-                    <SelectLabel>Sin datos</SelectLabel>
-                  </SelectGroup>
-                )}
-              </SelectContent>
-            </Select>
-
-            {errors.idProductCategory && (
-              <p className="text-sm text-destructive">
-                {errors.idProductCategory}
-              </p>
-            )}
-          </div>
-
-          <div className="grid gap-2">
-            <Label htmlFor="barcode">Código de barras</Label>
-            <Input
-              id="barcode"
-              name="barcode"
-              value={formSate.barcode}
-              onChange={handleInputChange}
-              onKeyDown={handleBarcodeKeyDown}
-              placeholder="Ej: 7791234567890"
-            />
-            {errors.barcode && (
-              <p className="text-sm text-destructive">{errors.barcode}</p>
-            )}
-          </div>
-
-          <div className="grid gap-2">
-            <Label htmlFor="name">Nombre</Label>
-            <Input
-              id="name"
-              name="name"
-              ref={nameInputRef}
-              value={formSate.name}
-              onChange={handleInputChange}
-              placeholder="Ej: Coca Cola 500ml"
-            />
-            {errors.name && (
-              <p className="text-sm text-destructive">{errors.name}</p>
-            )}
-          </div>
-
-          <div className="grid gap-2">
-            <Label htmlFor="slug">Slug público</Label>
-            <Input
-              id="slug"
-              value={
-                dataEdit?.slug ??
-                "Se generará automáticamente al crear el producto."
-              }
-              readOnly
-              disabled
-              className="bg-muted text-muted-foreground"
-            />
-            <p className="text-xs text-muted-foreground">
-              La URL pública se genera automáticamente y no cambia al renombrar
-              el producto.
-            </p>
-          </div>
-
-          <div className="grid gap-2">
-            <Label htmlFor="description">Descripción</Label>
-            <Textarea
-              id="description"
-              name="description"
-              value={formSate.description}
-              onChange={handleInputChange}
-              placeholder="Descripción del producto..."
-            />
-            {errors.description && (
-              <p className="text-sm text-destructive">{errors.description}</p>
-            )}
-          </div>
-
-          <div className="grid gap-2">
-            <Label htmlFor="imageUrl">URL de imagen</Label>
-            <Input
-              id="imageUrl"
-              name="imageUrl"
-              value={formSate.imageUrl}
-              onChange={handleInputChange}
-              placeholder="https://..."
-            />
-            {errors.imageUrl && (
-              <p className="text-sm text-destructive">{errors.imageUrl}</p>
-            )}
-          </div>
-
-          <div className="grid gap-4 md:grid-cols-3">
-            <div className="grid gap-2">
-              <Label htmlFor="priceCost">Precio costo</Label>
-              <Input
-                id="priceCost"
-                name="priceCost"
-                type="number"
-                min="0"
-                step="0.01"
-                value={formSate.priceCost}
-                onChange={handleInputChange}
-                placeholder="0.00"
-              />
-              {errors.priceCost && (
-                <p className="text-sm text-destructive">{errors.priceCost}</p>
-              )}
-            </div>
-
-            <div className="grid gap-2">
-              <Label htmlFor="priceSale">Precio venta</Label>
-              <Input
-                id="priceSale"
-                name="priceSale"
-                type="number"
-                min="0"
-                step="0.01"
-                value={formSate.priceSale}
-                onChange={handleInputChange}
-                placeholder="0.00"
-              />
-              {errors.priceSale && (
-                <p className="text-sm text-destructive">{errors.priceSale}</p>
-              )}
-            </div>
-
-            <div className="grid gap-2">
-              <Label htmlFor="priceWholesale">Precio mayorista</Label>
-              <Input
-                id="priceWholesale"
-                name="priceWholesale"
-                type="number"
-                min="0"
-                step="0.01"
-                value={formSate.priceWholesale}
-                onChange={handleInputChange}
-                placeholder="Opcional"
-              />
-              {errors.priceWholesale && (
-                <p className="text-sm text-destructive">
-                  {errors.priceWholesale}
-                </p>
-              )}
-            </div>
-          </div>
-
-          <div className="grid gap-4 md:grid-cols-2">
-            <div className="grid gap-2">
-              <Label htmlFor="saleMode">
-                Modalidad de venta <span className="text-red-500">*</span>
-              </Label>
-              <Select
-                value={formSate.saleMode}
-                onValueChange={handleSaleModeChange}
-              >
-                <SelectTrigger id="saleMode" className="w-full">
-                  <SelectValue placeholder="Seleccione una modalidad">
-                    {selectedSaleMode?.label ?? "Seleccione una modalidad"}
-                  </SelectValue>
-                </SelectTrigger>
-                <SelectContent>
-                  <SelectGroup>
-                    {PRODUCT_SALE_MODE_OPTIONS.map((option) => (
-                      <SelectItem key={option.value} value={option.value}>
-                        {option.label}
-                      </SelectItem>
-                    ))}
-                  </SelectGroup>
-                </SelectContent>
-              </Select>
-              <p className="text-xs text-muted-foreground">
-                {selectedSaleMode?.description ??
-                  "Define cómo se comunica la disponibilidad en el catálogo."}
-              </p>
-              {errors.saleMode && (
-                <p className="text-sm text-destructive">{errors.saleMode}</p>
-              )}
-            </div>
-
-            <div className="grid gap-2">
-              <Label htmlFor="availabilityNote">
-                Mensaje de disponibilidad
-              </Label>
-              <Textarea
-                id="availabilityNote"
-                name="availabilityNote"
-                value={formSate.availabilityNote}
-                onChange={handleInputChange}
-                placeholder="Entrega estimada entre 7 y 10 días."
-              />
-              <p className="text-xs text-muted-foreground">
-                Opcional. Se mostrará en el catálogo cuando necesites aclarar
-                condiciones de entrega o disponibilidad.
-              </p>
-              {errors.availabilityNote && (
-                <p className="text-sm text-destructive">
-                  {errors.availabilityNote}
-                </p>
-              )}
-            </div>
-          </div>
-
-          <div className="grid gap-2">
-            <Label htmlFor="unitType">
-              Tipo de unidad <span className="text-red-500">*</span>
-            </Label>
-            <Select
-              value={formSate.unitType}
-              onValueChange={handleUnitTypeChange}
-            >
-              <SelectTrigger id="unitType" className="w-full">
-                <SelectValue placeholder="Seleccione una unidad">
-                  {selectedUnitType?.label ?? "Seleccione una unidad"}
-                </SelectValue>
-              </SelectTrigger>
-              <SelectContent>
-                <SelectGroup>
-                  {PRODUCT_UNIT_TYPE_OPTIONS.map((option) => (
-                    <SelectItem key={option.value} value={option.value}>
-                      {option.label}
-                    </SelectItem>
-                  ))}
-                </SelectGroup>
-              </SelectContent>
-            </Select>
-            {errors.unitType && (
-              <p className="text-sm text-destructive">{errors.unitType}</p>
-            )}
-          </div>
-
-          {!dataEdit && (
-            <>
-              <div className="grid gap-4 md:grid-cols-2">
+        <form onSubmit={handleSubmit} className="flex min-h-0 flex-1 flex-col overflow-hidden">
+          <div className="min-h-0 space-y-5 overflow-y-auto px-4 pb-6 sm:px-6">
+            <section className="min-w-0 space-y-4" aria-labelledby="product-data-title">
+              <h3 id="product-data-title" className="text-sm font-semibold">Datos del producto</h3>
+              <div className="grid min-w-0 gap-4 md:grid-cols-2">
                 <div className="grid gap-2">
-                  <Label htmlFor="stock">Stock inicial</Label>
+                  <Label htmlFor="product-category">
+                    Categoría <span className="text-red-500">*</span>
+                  </Label>
+                  <Select
+                    value={categoryValue}
+                    onValueChange={(value) =>
+                      handleSelectChange("idProductCategory", value)
+                    }
+                  >
+                    <SelectTrigger id="product-category" className="w-full">
+                      <SelectValue placeholder="Seleccione una opcion">
+                        {selectedCategoryLabel ?? "Seleccione una opcion"}
+                      </SelectValue>
+                    </SelectTrigger>
+                    <SelectContent>
+                      {categories.length > 0 ? (
+                        <SelectGroup>
+                          {categories.map((el) => (
+                            <SelectItem
+                              key={el.idProductCategory}
+                              value={String(el.idProductCategory)}
+                            >
+                              {el.name?.trim() || "Sin nombre"}
+                            </SelectItem>
+                          ))}
+                        </SelectGroup>
+                      ) : (
+                        <SelectGroup>
+                          <SelectLabel>Sin datos</SelectLabel>
+                        </SelectGroup>
+                      )}
+                    </SelectContent>
+                  </Select>
+
+                  {errors.idProductCategory && (
+                    <p className="text-sm text-destructive">
+                      {errors.idProductCategory}
+                    </p>
+                  )}
+                </div>
+                <div className="grid gap-2">
+                  <Label htmlFor="barcode">Código de barras</Label>
                   <Input
-                    id="stock"
-                    name="stock"
+                    id="barcode"
+                    name="barcode"
+                    value={formSate.barcode}
+                    onChange={handleInputChange}
+                    onKeyDown={handleBarcodeKeyDown}
+                    placeholder="Ej: 7791234567890"
+                  />
+                  {errors.barcode && (
+                    <p className="text-sm text-destructive">{errors.barcode}</p>
+                  )}
+                </div>
+                <div className="grid gap-2">
+                  <Label htmlFor="name">Nombre</Label>
+                  <Input
+                    id="name"
+                    name="name"
+                    ref={nameInputRef}
+                    value={formSate.name}
+                    onChange={handleInputChange}
+                    placeholder="Ej: Coca Cola 500ml"
+                  />
+                  {errors.name && (
+                    <p className="text-sm text-destructive">{errors.name}</p>
+                  )}
+                </div>
+                <div className="grid gap-2">
+                  <Label htmlFor="imageUrl">URL de imagen</Label>
+                  <Input
+                    id="imageUrl"
+                    name="imageUrl"
+                    value={formSate.imageUrl}
+                    onChange={handleInputChange}
+                    placeholder="https://..."
+                  />
+                  {errors.imageUrl && (
+                    <p className="text-sm text-destructive">{errors.imageUrl}</p>
+                  )}
+                </div>
+              </div>
+              <div className="grid gap-2">
+                <Label htmlFor="description">Descripción</Label>
+                <Textarea
+                  id="description"
+                  name="description"
+                  value={formSate.description}
+                  onChange={handleInputChange}
+                  placeholder="Descripción del producto..."
+                />
+                {errors.description && (
+                  <p className="text-sm text-destructive">{errors.description}</p>
+                )}
+              </div>
+              <div className="grid gap-1 rounded-md bg-muted/20 p-3">
+                <Label htmlFor="slug" className="text-xs text-muted-foreground">Slug público</Label>
+                <Input
+                  id="slug"
+                  value={
+                    dataEdit?.slug ??
+                    "Se generará automáticamente al crear el producto."
+                  }
+                  readOnly
+                  disabled
+                  className="h-8 bg-muted/40 text-xs text-muted-foreground"
+                />
+                <p className="text-xs text-muted-foreground">
+                  La URL pública se genera automáticamente y no cambia al renombrar
+                  el producto.
+                </p>
+              </div>
+            </section>
+            <section className="min-w-0 space-y-4 border-t pt-4" aria-labelledby="product-prices-title">
+              <h3 id="product-prices-title" className="text-sm font-semibold">Precios</h3>
+              <div className="grid gap-2">
+                <Label htmlFor="priceCost">Precio costo</Label>
+                <Input
+                  id="priceCost"
+                  name="priceCost"
+                  type="text"
+                  inputMode="decimal"
+                  value={formSate.priceCost}
+                  onChange={handleInputChange}
+                  placeholder="0.00"
+                  disabled={saving}
+                  aria-invalid={Boolean(errors.priceCost)}
+                  aria-describedby={errors.priceCost ? "priceCost-error" : undefined}
+                  onBlur={() => setFormSate((current) => ({ ...current, priceCost: normalizeMoneyOnBlur(current.priceCost) }))}
+                />
+                {errors.priceCost && (
+                  <p id="priceCost-error" role="alert" className="text-sm text-destructive">{errors.priceCost}</p>
+                )}
+              </div>
+              {isOpen && <ProductPriceCalculator key={dataEdit?.idProduct ?? "new"} priceCost={formSate.priceCost} disabled={saving}
+                onApply={(prices) => {
+                  setFormSate((current) => ({ ...current, ...prices }));
+                  setErrors((current) => { const next = { ...current }; delete next.priceSale; delete next.priceWholesale; return next; });
+                }} />}
+              <div className="min-w-0 space-y-3 border-t pt-4" role="group" aria-labelledby="product-final-prices-title">
+                <h4 id="product-final-prices-title" className="text-sm font-semibold">Precios finales</h4>
+                <div className="grid min-w-0 gap-4 md:grid-cols-2">
+                  <div className="grid gap-2">
+                    <Label htmlFor="priceSale">Precio venta</Label>
+                    <Input
+                      id="priceSale"
+                      name="priceSale"
+                      type="text"
+                      inputMode="decimal"
+                      value={formSate.priceSale}
+                      onChange={handleInputChange}
+                      placeholder="0.00"
+                      disabled={saving}
+                      aria-invalid={Boolean(errors.priceSale)}
+                      aria-describedby={errors.priceSale ? "priceSale-error" : undefined}
+                      onBlur={() => setFormSate((current) => ({ ...current, priceSale: normalizeMoneyOnBlur(current.priceSale) }))}
+                    />
+                    {errors.priceSale && (
+                      <p id="priceSale-error" role="alert" className="text-sm text-destructive">{errors.priceSale}</p>
+                    )}
+                  </div>
+                  <div className="grid gap-2">
+                    <Label htmlFor="priceWholesale">Precio mayorista</Label>
+                    <Input
+                      id="priceWholesale"
+                      name="priceWholesale"
+                      type="text"
+                      inputMode="decimal"
+                      value={formSate.priceWholesale}
+                      onChange={handleInputChange}
+                      placeholder="Opcional"
+                      disabled={saving}
+                      aria-invalid={Boolean(errors.priceWholesale)}
+                      aria-describedby={errors.priceWholesale ? "priceWholesale-error" : undefined}
+                      onBlur={() => setFormSate((current) => ({ ...current, priceWholesale: normalizeMoneyOnBlur(current.priceWholesale) }))}
+                    />
+                    {errors.priceWholesale && (
+                      <p id="priceWholesale-error" role="alert" className="text-sm text-destructive">
+                        {errors.priceWholesale}
+                      </p>
+                    )}
+                  </div>
+                </div>
+                <p className="text-xs text-muted-foreground">Podés modificar estos precios manualmente antes de guardar.</p>
+              </div>
+            </section>
+            <section className="min-w-0 space-y-4 border-t pt-4" aria-labelledby="product-inventory-title">
+              <h3 id="product-inventory-title" className="text-sm font-semibold">Inventario y modalidad</h3>
+              <div className="grid min-w-0 items-start gap-4 md:grid-cols-3">
+                <div className="grid gap-2">
+                  <Label htmlFor="unitType">
+                    Tipo de unidad <span className="text-red-500">*</span>
+                  </Label>
+                  <Select
+                    value={formSate.unitType}
+                    onValueChange={handleUnitTypeChange}
+                  >
+                    <SelectTrigger id="unitType" className="w-full">
+                      <SelectValue placeholder="Seleccione una unidad">
+                        {selectedUnitType?.label ?? "Seleccione una unidad"}
+                      </SelectValue>
+                    </SelectTrigger>
+                    <SelectContent>
+                      <SelectGroup>
+                        {PRODUCT_UNIT_TYPE_OPTIONS.map((option) => (
+                          <SelectItem key={option.value} value={option.value}>
+                            {option.label}
+                          </SelectItem>
+                        ))}
+                      </SelectGroup>
+                    </SelectContent>
+                  </Select>
+                  {errors.unitType && (
+                    <p className="text-sm text-destructive">{errors.unitType}</p>
+                  )}
+                </div>
+                <div className="grid gap-2">
+                  <Label htmlFor="saleMode">
+                    Modalidad de venta <span className="text-red-500">*</span>
+                  </Label>
+                  <Select
+                    value={formSate.saleMode}
+                    onValueChange={handleSaleModeChange}
+                  >
+                    <SelectTrigger id="saleMode" className="w-full">
+                      <SelectValue placeholder="Seleccione una modalidad">
+                        {selectedSaleMode?.label ?? "Seleccione una modalidad"}
+                      </SelectValue>
+                    </SelectTrigger>
+                    <SelectContent>
+                      <SelectGroup>
+                        {PRODUCT_SALE_MODE_OPTIONS.map((option) => (
+                          <SelectItem key={option.value} value={option.value}>
+                            {option.label}
+                          </SelectItem>
+                        ))}
+                      </SelectGroup>
+                    </SelectContent>
+                  </Select>
+                  <p className="text-xs text-muted-foreground">
+                    {selectedSaleMode?.description ??
+                      "Define cómo se comunica la disponibilidad en el catálogo."}
+                  </p>
+                  {errors.saleMode && (
+                    <p className="text-sm text-destructive">{errors.saleMode}</p>
+                  )}
+                </div>
+                <div className="grid gap-2">
+                  <Label htmlFor="stockMin">Stock mínimo</Label>
+                  <Input
+                    id="stockMin"
+                    name="stockMin"
                     type="number"
                     min="0"
                     step={stockStep}
-                    value={formSate.stock}
+                    value={formSate.stockMin}
                     onChange={handleInputChange}
-                    placeholder={
-                      formSate.unitType === "UNIT" ? "0" : "0.00"
-                    }
+                    placeholder={formSate.unitType === "UNIT" ? "0" : "0.00"}
                   />
-                  {errors.stock && (
-                    <p className="text-sm text-destructive">{errors.stock}</p>
+                  {errors.stockMin && (
+                    <p className="text-sm text-destructive">{errors.stockMin}</p>
                   )}
                 </div>
-
+              </div>
+              {!dataEdit && <div className="grid min-w-0 gap-4 md:grid-cols-2">
                 <div className="grid gap-2">
-                  <Label htmlFor="balance">
-                    Depositos <span className="text-red-500">*</span>
+                  <Label htmlFor="product-deposit">
+                    Depósito <span className="text-red-500">*</span>
                   </Label>
                   <Select
                     value={depositValue}
@@ -579,7 +570,7 @@ export const ProductModalForm = ({
                       handleSelectChange("idDeposit", value)
                     }
                   >
-                    <SelectTrigger className="w-full mt-2">
+                    <SelectTrigger id="product-deposit" className="w-full">
                       <SelectValue placeholder="Seleccione una opcion">
                         {selectedDepositLabel ?? "Seleccione una opcion"}
                       </SelectValue>
@@ -610,27 +601,50 @@ export const ProductModalForm = ({
                     </p>
                   )}
                 </div>
+                <div className="grid gap-2">
+                  <Label htmlFor="stock">Stock inicial</Label>
+                  <Input
+                    id="stock"
+                    name="stock"
+                    type="number"
+                    min="0"
+                    step={stockStep}
+                    value={formSate.stock}
+                    onChange={handleInputChange}
+                    placeholder={
+                      formSate.unitType === "UNIT" ? "0" : "0.00"
+                    }
+                  />
+                  {errors.stock && (
+                    <p className="text-sm text-destructive">{errors.stock}</p>
+                  )}
+                </div>
+              </div>}
+              <div className="grid gap-2">
+                <Label htmlFor="availabilityNote">
+                  Mensaje de disponibilidad
+                </Label>
+                <Textarea
+                  id="availabilityNote"
+                  name="availabilityNote"
+                  value={formSate.availabilityNote}
+                  onChange={handleInputChange}
+                  placeholder="Entrega estimada entre 7 y 10 días."
+                />
+                <p className="text-xs text-muted-foreground">
+                  Opcional. Se mostrará en el catálogo cuando necesites aclarar
+                  condiciones de entrega o disponibilidad.
+                </p>
+                {errors.availabilityNote && (
+                  <p className="text-sm text-destructive">
+                    {errors.availabilityNote}
+                  </p>
+                )}
               </div>
-            </>
-          )}
-          <div className="grid gap-2">
-            <Label htmlFor="stockMin">Stock mínimo</Label>
-            <Input
-              id="stockMin"
-              name="stockMin"
-              type="number"
-              min="0"
-              step={stockStep}
-              value={formSate.stockMin}
-              onChange={handleInputChange}
-              placeholder={formSate.unitType === "UNIT" ? "0" : "0.00"}
-            />
-            {errors.stockMin && (
-              <p className="text-sm text-destructive">{errors.stockMin}</p>
-            )}
+            </section>
+            {errors.form && <p role="alert" className="text-sm text-destructive">{errors.form}</p>}
           </div>
-
-          <div className="flex justify-end gap-2 pt-2">
+          <footer className="sticky bottom-0 z-10 flex shrink-0 justify-end gap-2 border-t bg-background px-4 py-3 sm:px-6">
             <Button
               type="button"
               variant="outline"
@@ -643,9 +657,9 @@ export const ProductModalForm = ({
             </Button>
 
             <Button type="submit" disabled={saving}>
-              {saving ? "Guardando..." : dataEdit ? "Actualizar" : "Crear"}
+              {saving ? "Guardando..." : "Guardar producto"}
             </Button>
-          </div>
+          </footer>
         </form>
       </DialogContent>
     </Dialog>

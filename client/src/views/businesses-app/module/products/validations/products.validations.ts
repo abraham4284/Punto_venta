@@ -1,3 +1,4 @@
+import { isValidMoneyInput } from "../helpers/product-pricing.helper";
 import { z } from "zod";
 import {
   PRODUCT_SALE_MODES,
@@ -13,16 +14,8 @@ const productSaleModeSchema = z.enum(PRODUCT_SALE_MODES, {
 });
 
 const optionalPriceSchema = z.string().refine(
-  (value) => {
-    if (value.trim() === "") return true;
-
-    const numericValue = Number(value);
-
-    return Number.isFinite(numericValue) && numericValue >= 0;
-  },
-  {
-    message: "El precio mayorista no puede ser negativo",
-  },
+  (value) => isValidMoneyInput(value, { allowZero: true, optional: true }),
+  "Ingresá un precio mayorista válido, sin miles y con hasta dos decimales (coma o punto)",
 );
 
 const productBaseSchema = z.object({
@@ -53,25 +46,14 @@ const productBaseSchema = z.object({
     .string()
     .max(500, "La URL de la imagen no puede superar los 500 caracteres"),
 
-  priceCost: z
-    .string()
-    .min(1, "El precio de costo es obligatorio")
-    .refine(
-      (value) => {
-        return Number(value) > 0;
-      },
-      "El precio de costo debe ser mayor a cero",
-    ),
-
-  priceSale: z
-    .string()
-    .min(1, "El precio de venta es obligatorio")
-    .refine(
-      (value) => {
-        return Number(value) > 0;
-      },
-      "El precio de venta debe ser mayor a cero",
-    ),
+  priceCost: z.string().min(1, "El precio de costo es obligatorio").refine(
+    (value) => isValidMoneyInput(value),
+    "El costo debe ser mayor a cero, sin miles y con hasta dos decimales (coma o punto)",
+  ),
+  priceSale: z.string().min(1, "El precio de venta es obligatorio").refine(
+    (value) => isValidMoneyInput(value),
+    "La venta debe ser mayor a cero, sin miles y con hasta dos decimales (coma o punto)",
+  ),
 
   priceWholesale: optionalPriceSchema,
 
