@@ -32,11 +32,11 @@ const compile = (file) => {
 
 const { getProductPriceLabelsRequest } = await import(compile(resolve(products, "api/products.api.ts")));
 const { ProductPriceLabelsSheets } = await import(compile(resolve(products, "components/price-labels/ProductPriceLabelsPrintDocument.tsx")));
-const { priceLabelPages, labelCurrency, togglePriceLabelPage, defaultPriceLabelContent, priceLabelsError } =
+const { priceLabelPages, labelCurrency, togglePriceLabelPage, defaultPriceLabelContent, priceLabelsError, PRODUCT_PRICE_LABELS_PER_PAGE } =
   await import(compile(resolve(products, "helpers/product-price-labels.helper.ts")));
 const signal = new AbortController().signal;
 const item = { idProduct: 1, name: "Auricular", categoryName: "Audio", barcode: "ABC-123", priceSale: 25900,
-  priceWholesale: 19900, isActive: true, priceCost: "SECRET_COST" };
+  imageUrl: "https://example.test/product.jpg", priceWholesale: 19900, isActive: true, priceCost: "SECRET_COST" };
 const snapshot = { items: [item], businessName: "Negocio", content: defaultPriceLabelContent };
 const render = (value) => renderToStaticMarkup(createElement(ProductPriceLabelsSheets, { snapshot: value }));
 const { PriceCheckerProductCard } = await import(compile(resolve(root, "components/global/PriceCheckerProductCard.tsx")));
@@ -99,13 +99,13 @@ test("selection survives pages, selecting and clearing only the current page", (
   assert.deepEqual([...first], [1, 2]);
   assert.deepEqual([...togglePriceLabelPage(second, [1], false)], [2, 3, 4]);
 });
-for (const count of [1, 2, 3, 20, 21, 22, 42, 43, 100, 2000]) {
-  test(`paginates ${count} labels in groups of 21 with no loss or duplicates`, () => {
+for (const count of [0, 1, 2, 9, 10, 11, 20, 21, 100, 2000]) {
+  test(`paginates ${count} labels in groups of 10 with no loss or duplicates`, () => {
     const items = Array.from({ length: count }, (_, i) => ({ ...item, idProduct: i + 1 }));
     const pages = priceLabelPages(items);
-    assert.equal(pages.length, Math.ceil(count / 21));
+    assert.equal(pages.length, Math.ceil(count / PRODUCT_PRICE_LABELS_PER_PAGE));
     assert.deepEqual(pages.flat(), items);
-    assert.ok(pages.every(page => page.length <= 21));
+    assert.ok(pages.every(page => page.length <= PRODUCT_PRICE_LABELS_PER_PAGE));
   });
 }
 for (const priceWholesale of [null, 0, -10, NaN, Infinity]) {
@@ -123,7 +123,7 @@ test("toggles barcode and category, marks inactive products and escapes names", 
     content: { ...snapshot.content, barcode: true, category: true, wholesale: false } });
   assert.match(html, /ABC-123/); assert.match(html, /Audio/); assert.match(html, /INACTIVO/);
   assert.doesNotMatch(html, /MAYORISTA|<script>/);
-  const hidden = render({ ...snapshot, content: { name: false, retail: false, wholesale: false, barcode: false, category: false } });
+  const hidden = render({ ...snapshot, content: { image: false, name: false, retail: false, wholesale: false, barcode: false, category: false } });
   assert.doesNotMatch(hidden, /Auricular|PRECIO MINORISTA|MAYORISTA/);
 });
 for (const amount of [990, 12500, 125900, 1250000, 12500000]) {
@@ -140,3 +140,51 @@ for (const status of [400, 401, 403, 422, 500]) {
   });
 }
 
+
+const { preparePriceLabelImages } = await import(compile(resolve(products, "helpers/price-label-images.helper.ts")));
+test("photo defaults on and can be hidden independently", () => {
+  assert.equal(defaultPriceLabelContent.image, true);
+  assert.match(render(snapshot), /<img[^>]*alt="Auricular"/);
+  const hidden = render({ ...snapshot, content: { ...snapshot.content, image: false } });
+  assert.doesNotMatch(hidden, /<img|price-label-photo/);
+  assert.match(hidden, /Auricular/); assert.match(hidden, /MINORISTA/);
+});
+for (const imageUrl of [null, "", "   "]) {
+  test(`neutral fallback for ${JSON.stringify(imageUrl)}`, () => {
+    const html = render({ ...snapshot, items: [{ ...item, imageUrl }] });
+    assert.match(html, /Sin imagen/); assert.doesNotMatch(html, /<img/); assert.match(html, /MINORISTA/);
+  });
+}
+test("failed preloads render fallback without broken image", () => {
+  const html = render({ ...snapshot, failedImageUrls: [item.imageUrl] });
+  assert.doesNotMatch(html, /<img/); assert.match(html, /Sin imagen/);
+});
+const fakeFactory = (mode, created = []) => () => {
+  const image = { complete: false, naturalWidth: 100, decode: () => mode === "decode-error" ? Promise.reject(Error()) : Promise.resolve(),
+    set src(url) { created.push(url); queueMicrotask(() => { if (mode === "error") image.onerror?.(); else if (mode !== "timeout") image.onload?.(); }); } };
+  return image;
+};
+test("empty preload creates no images", async () => {
+  assert.deepEqual(await preparePriceLabelImages([null, ""], { createImage: () => { throw Error("unexpected"); } }), []);
+});
+test("preload deduplicates URLs and waits for decode", async () => {
+  const created = [];
+  assert.deepEqual(await preparePriceLabelImages(["photo", "photo"], { createImage: fakeFactory("ok", created) }), []);
+  assert.deepEqual(created, ["photo"]);
+});
+for (const mode of ["error", "decode-error", "timeout"]) {
+  test(`preload settles ${mode}`, async () => {
+    assert.deepEqual(await preparePriceLabelImages(["photo"], { timeoutMs: 5, createImage: fakeFactory(mode) }), ["photo"]);
+  });
+}
+test("aborting preparation releases pending work", async () => {
+  const controller = new AbortController();
+  const promise = preparePriceLabelImages(["photo"], { signal: controller.signal, createImage: fakeFactory("timeout") });
+  controller.abort(); assert.deepEqual(await promise, ["photo"]);
+});
+test("physical grid fits ten labels in A4 printable bounds", () => {
+  const css = readFileSync(resolve(products, "components/price-labels/product-price-labels-print.css"), "utf8");
+  assert.equal(PRODUCT_PRICE_LABELS_PER_PAGE, 10);
+  assert.match(css, /repeat\(2, 95\.5mm\)/); assert.match(css, /repeat\(5, 54mm\)/);
+  assert.ok(2 * 95.5 + 2 <= 210 - 16); assert.ok(5 * 54 + 4 * 2 <= 297 - 16);
+});

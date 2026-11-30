@@ -3,10 +3,12 @@ import { Printer } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogClose, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
 import { getProductPriceLabelsRequest } from "../../api/products.api";
-import { defaultPriceLabelContent, priceLabelsError } from "../../helpers/product-price-labels.helper";
+import { defaultPriceLabelContent, priceLabelsError, PRODUCT_PRICE_LABELS_PER_PAGE } from "../../helpers/product-price-labels.helper";
 import type { PriceLabelContent, PriceLabelsSnapshot } from "../../helpers/product-price-labels.helper";
 import type { ProductPriceLabelsQuery } from "../../types/products.types";
 import { ProductPriceLabelsPrintDocument, ProductPriceLabelsSheets } from "./ProductPriceLabelsPrintDocument";
+
+import { preparePriceLabelImages } from "../../helpers/price-label-images.helper";
 
 type Props = {
   selectedIds: ReadonlySet<number>;
@@ -14,7 +16,7 @@ type Props = {
   businessName: string;
 };
 const contentLabels: Record<keyof PriceLabelContent, string> = {
-  name: "Nombre", retail: "Precio minorista", wholesale: "Precio mayorista", barcode: "Código / barcode", category: "Categoría",
+  image: "Foto del producto", name: "Nombre", retail: "Precio minorista", wholesale: "Precio mayorista", barcode: "Código / barcode", category: "Categoría",
 };
 
 const PriceLabelsConfiguration = ({ selectedIds, filters, businessName }: Props) => {
@@ -22,6 +24,7 @@ const PriceLabelsConfiguration = ({ selectedIds, filters, businessName }: Props)
   const [content, setContent] = useState({ ...defaultPriceLabelContent });
   const [snapshot, setSnapshot] = useState<PriceLabelsSnapshot | null>(null);
   const [loading, setLoading] = useState(false);
+  const [preparingImages, setPreparingImages] = useState(false);
   const [message, setMessage] = useState("");
   const request = useRef<AbortController | null>(null);
   useEffect(() => () => request.current?.abort(), []);
@@ -48,7 +51,11 @@ const PriceLabelsConfiguration = ({ selectedIds, filters, businessName }: Props)
       } else if (!data.items.length) {
         setMessage("No hay productos para esta selección o filtros.");
       } else {
-        setSnapshot({ items: data.items, businessName, content: { ...content } });
+        setPreparingImages(content.image);
+        const failedImageUrls = content.image
+          ? await preparePriceLabelImages(data.items.map((item) => item.imageUrl), { signal: controller.signal })
+          : [];
+        if (!controller.signal.aborted) setSnapshot({ items: data.items, businessName, content: { ...content }, failedImageUrls });
       }
     } catch (error) {
       if (!controller.signal.aborted) setMessage(priceLabelsError(error));
@@ -56,6 +63,7 @@ const PriceLabelsConfiguration = ({ selectedIds, filters, businessName }: Props)
       if (!controller.signal.aborted) {
         request.current = null;
         setLoading(false);
+        setPreparingImages(false);
       }
     }
   };
@@ -93,12 +101,12 @@ const PriceLabelsConfiguration = ({ selectedIds, filters, businessName }: Props)
             </label>
           ))}
         </fieldset>
-        <p className="text-sm text-muted-foreground">A4 vertical · 3 × 7 · 21 etiquetas por hoja</p>
-        {loading && <p role="status">Preparando etiquetas…</p>}
+        <p className="text-sm text-muted-foreground">A4 vertical · 2 × 5 · {PRODUCT_PRICE_LABELS_PER_PAGE} etiquetas por hoja</p>
+        {loading && <p role="status">{preparingImages ? "Preparando imágenes…" : "Preparando etiquetas…"}</p>}
         {message && <p role="status">{message}</p>}
         {snapshot && (
           <div className="grid justify-items-center gap-2">
-            <p role="status" className="text-sm">{snapshot.items.length} etiquetas listas · {Math.ceil(snapshot.items.length / 21)} hojas</p>
+            <p role="status" className="text-sm">{snapshot.items.length} etiquetas listas · {Math.ceil(snapshot.items.length / PRODUCT_PRICE_LABELS_PER_PAGE)} hojas</p>
             <div className="price-label-preview" aria-label="Vista de la primera etiqueta">
               <ProductPriceLabelsSheets snapshot={{ ...snapshot, items: snapshot.items.slice(0, 1) }} />
             </div>
@@ -107,7 +115,7 @@ const PriceLabelsConfiguration = ({ selectedIds, filters, businessName }: Props)
         <DialogFooter>
           <DialogClose render={<Button type="button" variant="outline" />}>Cancelar</DialogClose>
           <Button type="button" disabled={loading || !Object.values(content).some(Boolean)} onClick={() => void prepare()}>
-            {loading ? "Preparando…" : snapshot ? "Volver a preparar" : "Preparar impresión"}
+            {loading ? (preparingImages ? "Preparando imágenes…" : "Preparando…") : snapshot ? "Volver a preparar" : "Preparar impresión"}
           </Button>
           {snapshot && <Button type="button" onClick={() => window.print()}>
             <Printer aria-hidden="true" className="size-4" /> Imprimir / Guardar PDF
