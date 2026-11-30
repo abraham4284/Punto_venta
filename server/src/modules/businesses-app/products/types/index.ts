@@ -143,6 +143,7 @@ export interface ProductPriceLabel {
   name: string;
   barcode: string | null;
   categoryName: string;
+  imageUrl: string | null;
   priceSale: number;
   priceWholesale: number | null;
   isActive: boolean;
