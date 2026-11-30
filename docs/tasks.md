@@ -1,5 +1,7 @@
 # Roadmap operativo
 
+- [x] Calculadora auxiliar de precios por recargo — Decimal.js, coma/punto y dos decimales en alta/edición y ajuste rápido de Productos; aplicación explícita y edición posterior. Flujo de precios costo → calculadora opcional → precios finales editables. ProductModalForm responsive por secciones, columnas desde md y footer sticky; QA a 390/768/1366/1920 px. Pruebas, build, lint acotado y QA con API simulada aprobados. Frontend solamente; lint global conserva deuda ajena. [Evidencias](product-price-calculator-validation.md).
+
 - [x] Catálogo público unitType — extensión aditiva en listado/detalle, tipado canónico y pruebas DB-free aprobadas. Sin cambio de firma, schema ni migración. [Evidencias](storefront-unit-type-validation.md).
 - [ ] Catálogo público unitType — reimportar storefront_catalog.sql y desplegar backend compatible en Local, Test/QA y Producción con autorización; ejecutar gate/smoke real. Cambio nuevo, no cubierto por la sincronización anterior.
 

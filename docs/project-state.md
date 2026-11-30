@@ -1,5 +1,7 @@
 # Estado vigente de Cajora
 
+Al 2026-11-29, calculadora de precios por recargo implementada sobre `0066a73` en `dev`: helper decimal común de Products, entrada con coma/punto, recargos efímeros y aplicación explícita en alta/edición/ajuste rápido. Precios presenta costo → calculadora opcional → precios finales editables, con ayuda explícita. ProductModalForm reorganizado en Datos, Precios e Inventario, con ancho 3xl/5xl, una columna mobile y acciones sticky; QA a 390/768/1366/1920 px aprobado. Payload numérico existente conservado; frontend solamente. 57 pruebas, build, lint acotado y QA responsive con ProductsPage/API simulada aprobados; lint global mantiene 8 errores y 2 advertencias ajenos. No se realizó despliegue ni operación DB en esta fase. [Evidencias](product-price-calculator-validation.md).
+
 Al 2026-11-29, extensión pública `unitType` implementada sobre `133af63` en `dev`: listado y detalle usan ProductUnitType canónico (UNIT/KG/GRAM/LITER/METER), sin tocar pricing/stock. 365 pruebas DB-free, typecheck/build y baseline aprobados. SQL/backend de esta extensión pendientes de aplicación/despliegue en Local, Test/QA y Producción; gate real ampliado preparado, no ejecutado. Las confirmaciones operativas siguientes corresponden a la versión previa y no aplican automáticamente este cambio nuevo. [Evidencias y rollout](storefront-unit-type-validation.md).
 
 ## Referencia operativa previa — 2026-11-29
