@@ -1,5 +1,7 @@
 # F10.1 — Wholesale Pricing Core: evidencia
 
+Nota de evolución — 2026-12-03: la igualdad obligatoria unitPrice/catálogo documentada en F10.1 correspondía al alcance original. Fue reemplazada por [precio manual RETAIL/WHOLESALE](sale-retail-price-override-validation.md); la elegibilidad sigue calculándose con mayorista de catálogo y unidades UNIT. Las evidencias históricas de esta fase no acreditan un gate real de la nueva regla.
+
 Fecha: 2026-11-05. Rama inspeccionada dev; HEAD inicial 8725aaf3ff42e2d11b435dd93c0bce8cab1078e8 (rediseño SalePrintDocument). Checkout limpio al iniciar. Implementacion y validacion DB-free aprobadas; cierre operativo pendiente de aplicar SQL/gate real autorizado. Sin fallas funcionales conocidas en los checks ejecutados; no se certifican engine SQL, locks reales ni produccion.
 
 ## Alcance y decisiones

@@ -1,4 +1,5 @@
 import { emptyDeliveryProvider, deliveryProviderPayload, deliveryProviderSchema } from "../../deliveries/helpers/delivery-provider.helpers";
+import Decimal from "decimal.js";
 import { z } from "zod";
 
 const productUnitTypeSchema = z.enum(["UNIT", "KG", "GRAM", "LITER", "METER"]);
@@ -9,7 +10,8 @@ export const saleDetailSchema = z
     quantity: z.number().positive("La cantidad debe ser mayor a cero"),
     unitType: productUnitTypeSchema,
     stockQuantity: z.number().min(0, "El stock disponible no puede ser negativo"),
-    unitPrice: z.number().positive("El precio debe ser mayor a cero"),
+    unitPrice: z.number().positive("El precio debe ser mayor a cero")
+      .refine((value) => new Decimal(value).decimalPlaces() <= 2, "El precio admite hasta 2 decimales"),
     discount: z.number().min(0, "El descuento no puede ser negativo"),
     total: z.number().min(0, "El subtotal no puede ser negativo"),
   })
