@@ -219,9 +219,17 @@ describe("F10.1 real HTTP/DB gate — operator authorization required", function
     const customer = await freshCustomer(); const result = await postSale(body(5, customer.idCustomer, "WHOLESALE", a.noWholesale.idProduct));
     expect(result.body.code, result.text).toBe("WHOLESALE_PRICE_MISSING"); expect((await tier(customer.idCustomer))?.pricing_tier).toBe("RETAIL");
   });
-  it("forged unitPrice rejected rather than trusting request", async function mismatch() {
-    const result = await postSale(body(5, a.customer.idCustomer, "WHOLESALE", a.product.idProduct, 20000));
-    expect(result.body.code, result.text).toBe("WHOLESALE_PRICE_MISMATCH");
+  it("manual wholesale persists applied unit price and leaves catalog price intact", async function manualPrice() {
+    const customer = await freshCustomer();
+    const result = await postSale(body(5, customer.idCustomer, "WHOLESALE", a.product.idProduct, 8000));
+    expect(result.status, result.text).toBe(201);
+    const detail = await querySingleRow<RowDataPacket>("SELECT unit_price FROM sale_details WHERE idBusiness=? AND idSale=? AND idProduct=?",
+      [a.business.business.idBusiness, result.body.data.idSale, a.product.idProduct]);
+    expect(Number(detail?.unit_price)).toBe(8000);
+    const product = await querySingleRow<RowDataPacket>("SELECT price_wholesale FROM products WHERE idBusiness=? AND idProduct=?",
+      [a.business.business.idBusiness, a.product.idProduct]);
+    expect(Number(product?.price_wholesale)).toBe(10000);
+    expect((await tier(customer.idCustomer))?.pricing_tier).toBe("WHOLESALE");
   });
   it("historical NULL remains compatible in list and detail", async function historical() {
     const result = await postSale(body(1, null, "RETAIL")); expect(result.status, result.text).toBe(201);

@@ -1,3 +1,4 @@
+import { parseManualUnitPrice } from "../helpers/sale-price-override.helper";
 import type { BusinessResponse } from "../../businesses/types";
 import type { Customer } from "../../customers/types/customers.types";
 import { getWholesalePricing, hasWholesalePrice, priceSaleCart, priceSaleItem, saleItemPayload, salePricingError } from "../helpers/wholesale-pricing.helpers";
@@ -22,6 +23,7 @@ import type {
   ProductWithStockResponse,
   ProductUnitType,
   SaleHeaderInput,
+  SalePricingType,
 } from "../types";
 
 type SaleLifecycle = "DRAFT" | "PROCESSING" | "COMPLETED";
@@ -109,6 +111,8 @@ export const useSales = ({ business, customers }: { business: BusinessResponse |
     createPaymentInput(),
   ]);
   const [cartDraft, setCart] = useState<CartItem[]>([]);
+  const [cartPricingType, setCartPricingType] = useState<SalePricingType>("RETAIL");
+  const [unitPriceDrafts, setUnitPriceDrafts] = useState<Record<number, string>>({});
   const [products, setProducts] = useState<ProductWithStockResponse[]>([]);
   const [pricingNeedsRefresh, setPricingNeedsRefresh] = useState(false);
   const productsRequestRef = useRef(0);
@@ -126,9 +130,23 @@ export const useSales = ({ business, customers }: { business: BusinessResponse |
 
   const selectedCustomer = customers.find((customer) => customer.idCustomer === header.idCustomer) ?? null;
   const pricing = useMemo(() => getWholesalePricing(business, selectedCustomer, cartDraft, header.idCustomer != null), [business, selectedCustomer, cartDraft, header.idCustomer]);
+  // Manual prices belong to one pricing context. Clear them before committing
+  // either transition; subsequent edits in that same context remain intact.
+  if (cartPricingType !== pricing.effectivePricingType) {
+    setCart(cartDraft.map((item) => ({ ...item, manualUnitPrice: null })));
+    setUnitPriceDrafts({});
+    setCartPricingType(pricing.effectivePricingType);
+  }
+  const manualPriceErrors: Record<string, string> = {};
+  cartDraft.forEach((item, index) => {
+    const draft = unitPriceDrafts[item.idProduct];
+    const message = draft === undefined ? null : parseManualUnitPrice(draft).error;
+    if (message) manualPriceErrors[`items.${index}.unitPrice`] = message;
+  });
   const priceType: PriceType = pricing.effectivePricingType === "WHOLESALE" ? "WHOLESALE" : "SALE";
   const cart = useMemo(() => priceSaleCart(cartDraft, pricing.effectivePricingType), [cartDraft, pricing.effectivePricingType]);
   const pricingBlockReason = pricingNeedsRefresh ? "Actualizá y revisá la política, el cliente y los productos antes de reintentar."
+    : Object.keys(manualPriceErrors).length ? "Corregí los precios de los productos antes de registrar la venta."
     : pricing.blockReason ?? (cart.some((item) => item.quantity > item.stockQuantity || item.stockQuantity <= 0) ? "Hay productos sin stock disponible. Revisá el carrito actualizado." : null);
 
   const totals = useMemo(() => {
@@ -274,6 +292,7 @@ export const useSales = ({ business, customers }: { business: BusinessResponse |
   const clearCart = useCallback(() => {
     productsRequestRef.current += 1;
     setCart([]);
+    setUnitPriceDrafts({});
     setProducts([]);
     setLoadingProducts(false);
     setHeader((current) => ({
@@ -291,6 +310,7 @@ export const useSales = ({ business, customers }: { business: BusinessResponse |
     setPayments([createPaymentInput()]);
     productsRequestRef.current += 1;
     setCart([]);
+    setUnitPriceDrafts({});
     setProducts([]);
     setLoadingProducts(false);
     setPricingNeedsRefresh(false);
@@ -399,6 +419,7 @@ export const useSales = ({ business, customers }: { business: BusinessResponse |
           unitType,
           quantity: safeQuantity,
           unitPrice: product.priceSale,
+          manualUnitPrice: null,
           discountPercent: 0,
           discountAmount: 0,
           subtotalBeforeDiscount: 0,
@@ -414,9 +435,35 @@ export const useSales = ({ business, customers }: { business: BusinessResponse |
   };
 
   const removeFromCart = (idProduct: number) => {
+    setUnitPriceDrafts((current) => { const next = { ...current }; delete next[idProduct]; return next; });
     setCart((current) =>
       current.filter((item) => item.idProduct !== idProduct),
     );
+  };
+
+  const updateItemManualUnitPrice = (idProduct: number, input: string) => {
+    if (saving || saleLifecycle !== "DRAFT") return;
+    setUnitPriceDrafts((current) => ({ ...current, [idProduct]: input }));
+    const parsed = parseManualUnitPrice(input);
+    const value = parsed.value;
+    if (value === null) return;
+    setCart((current) => current.map((item) => item.idProduct !== idProduct ? item : priceSaleItem({
+      ...item, manualUnitPrice: new Decimal(value).eq(pricing.effectivePricingType === "WHOLESALE" ? (item.priceWholesale ?? 0) : item.priceSale) ? null : value,
+    }, item.quantity, item.discountPercent, pricing.effectivePricingType)));
+  };
+
+  const finishItemPriceEdit = (idProduct: number) => {
+    setUnitPriceDrafts((current) => {
+      if (current[idProduct] === undefined || parseManualUnitPrice(current[idProduct]).error) return current;
+      const next = { ...current }; delete next[idProduct]; return next;
+    });
+  };
+
+  const resetItemManualUnitPrice = (idProduct: number) => {
+    if (saving || saleLifecycle !== "DRAFT") return;
+    setUnitPriceDrafts((current) => { const next = { ...current }; delete next[idProduct]; return next; });
+    setCart((current) => current.map((item) => item.idProduct !== idProduct ? item
+      : priceSaleItem({ ...item, manualUnitPrice: null }, item.quantity, item.discountPercent, pricing.effectivePricingType)));
   };
 
   const updateItemQuantity = (idProduct: number, quantity: number) => {
@@ -609,7 +656,8 @@ export const useSales = ({ business, customers }: { business: BusinessResponse |
     loadingProducts,
     saving,
     error,
-    fieldErrors,
+    fieldErrors: { ...fieldErrors, ...manualPriceErrors },
+    unitPriceDrafts,
     isOpenSuccessModal,
     newSaleId,
     newSaleNumber,
@@ -624,6 +672,9 @@ export const useSales = ({ business, customers }: { business: BusinessResponse |
     fetchProductsByDeposit,
     addToCart,
     removeFromCart,
+    updateItemManualUnitPrice,
+    finishItemPriceEdit,
+    resetItemManualUnitPrice,
     updateItemQuantity,
     updateItemDiscountPercent,
     setGlobalDiscountPercent,

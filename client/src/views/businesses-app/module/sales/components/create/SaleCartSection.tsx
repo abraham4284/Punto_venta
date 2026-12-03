@@ -1,12 +1,19 @@
 import { Card, CardContent } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import type { CartItem } from "../../types";
+import type { CartItem, SalePricingType } from "../../types";
 import { getFieldError, formatSaleMoney } from "../../helpers/createSale.helpers";
 import { CartTable } from "../table/CartTable";
 
 type Props = {
   items: CartItem[];
+  pricingType: SalePricingType;
+  unitPriceDrafts: Record<number, string>;
+  disabled?: boolean;
+  onUnitPriceChange: (idProduct: number, value: string) => void;
+  onUnitPriceBlur: (idProduct: number) => void;
+  onUnitPriceReset: (idProduct: number) => void;
+
   errors: Record<string, string>;
   subtotal: number;
   discountPercent: number;
@@ -19,6 +26,7 @@ type Props = {
 
 export const SaleCartSection = ({
   items,
+  pricingType, unitPriceDrafts, disabled, onUnitPriceChange, onUnitPriceBlur, onUnitPriceReset,
   errors,
   subtotal,
   discountPercent,
@@ -33,7 +41,7 @@ export const SaleCartSection = ({
       <div>
         <h2 className="text-lg font-semibold">Carrito</h2>
         <p className="text-sm text-muted-foreground">
-          Revisá cantidades, descuentos por producto y stock disponible.
+          Revisá precios, cantidades, descuentos por producto y stock disponible.
         </p>
       </div>
 
@@ -41,6 +49,8 @@ export const SaleCartSection = ({
         <CardContent className="overflow-x-auto p-0">
           <CartTable
             items={items}
+            pricingType={pricingType} unitPriceDrafts={unitPriceDrafts} disabled={disabled}
+            onUnitPriceChange={onUnitPriceChange} onUnitPriceBlur={onUnitPriceBlur} onUnitPriceReset={onUnitPriceReset}
             errors={errors}
             onQuantityChange={onQuantityChange}
             onDiscountPercentChange={onDiscountPercentChange}

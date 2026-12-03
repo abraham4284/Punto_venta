@@ -102,6 +102,7 @@ export const CreateSalePage = () => {
     changeDeposit,
     addToCart,
     removeFromCart,
+    unitPriceDrafts, updateItemManualUnitPrice, finishItemPriceEdit, resetItemManualUnitPrice,
     updateItemQuantity,
     updateItemDiscountPercent,
     setGlobalDiscountPercent,
@@ -665,6 +666,9 @@ export const CreateSalePage = () => {
                 />
 
                 <SaleCartSection
+                  pricingType={pricing.effectivePricingType} unitPriceDrafts={unitPriceDrafts}
+                  disabled={saving || checkingCheckout || isSaleCompleted}
+                  onUnitPriceChange={updateItemManualUnitPrice} onUnitPriceBlur={finishItemPriceEdit} onUnitPriceReset={resetItemManualUnitPrice}
                   items={cart}
                   errors={fieldErrors}
                   subtotal={totals.subtotal}

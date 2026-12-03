@@ -113,6 +113,7 @@ export interface CartItem {
   unitType: ProductUnitType;
   quantity: number;
   unitPrice: number;
+  manualUnitPrice: number | null;
   discountPercent: number;
   discountAmount: number;
   subtotalBeforeDiscount: number;

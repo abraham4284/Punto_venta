@@ -46,10 +46,11 @@ export const getWholesalePricing = (
 
 export const priceSaleItem = (item: CartItem, quantity: number, discountPercent: number, pricingType: SalePricingType): CartItem => {
   // Invalid wholesale rows remain visible and block submission; never use a retail fallback.
-  const unitPrice = pricingType === "WHOLESALE" ? (hasWholesalePrice(item) ? item.priceWholesale! : 0) : item.priceSale;
+  const referencePrice = pricingType === "WHOLESALE" ? (hasWholesalePrice(item) ? item.priceWholesale! : 0) : item.priceSale;
+  const unitPrice = pricingType === "WHOLESALE" && !hasWholesalePrice(item) ? 0 : (item.manualUnitPrice ?? referencePrice);
   const gross = new Decimal(unitPrice).mul(quantity).toDecimalPlaces(2, Decimal.ROUND_HALF_UP);
   const discount = gross.mul(discountPercent).div(100).toDecimalPlaces(2, Decimal.ROUND_HALF_UP);
-  return { ...item, quantity, unitPrice, discountPercent, subtotalBeforeDiscount: gross.toNumber(),
+  return { ...item, manualUnitPrice: item.manualUnitPrice ?? null, quantity, unitPrice, discountPercent, subtotalBeforeDiscount: gross.toNumber(),
     discountAmount: discount.toNumber(), total: Decimal.max(gross.minus(discount), 0).toNumber() };
 };
 
@@ -75,7 +76,6 @@ const pricingMessages: Record<string, string> = {
   WHOLESALE_CUSTOMER_INACTIVE: "El cliente seleccionado está inactivo.",
   WHOLESALE_MINIMUM_NOT_REACHED: "La compra ya no alcanza el mínimo mayorista vigente. Revisá el carrito actualizado.",
   WHOLESALE_PRICE_MISSING: "Hay un producto sin precio mayorista disponible. Revisá los productos actualizados.",
-  WHOLESALE_PRICE_MISMATCH: "Cambió un precio mayorista. Revisá los precios actualizados antes de confirmar.",
   WHOLESALE_INVALID_QUANTITY: "Revisá las cantidades según la unidad y precisión del producto.",
   SALE_CONCURRENT_CHANGE: "Otra operación modificó los datos. Reintentá la venta con la misma clave.",
 };

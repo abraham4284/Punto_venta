@@ -10,7 +10,6 @@ const messages = {
   WHOLESALE_CUSTOMER_INVALID: "El cliente no pertenece al negocio o esta inactivo",
   WHOLESALE_MINIMUM_NOT_REACHED: "No se alcanza la condicion minima de la primera compra mayorista",
   WHOLESALE_PRICE_MISSING: "Un producto no tiene precio mayorista valido o no esta disponible",
-  WHOLESALE_PRICE_MISMATCH: "El precio aplicado debe coincidir con el precio mayorista vigente",
   WHOLESALE_INVALID_QUANTITY: "La cantidad mayorista no es valida para la precision o unidad del producto",
 } as const;
 
@@ -74,7 +73,8 @@ export async function applyWholesalePricing(
       [data.idBusiness, item.idProduct],
     );
     const product = products[0];
-    if (product?.price_wholesale == null || !new Decimal(product.price_wholesale).gt(0)) {
+    const catalogPrice = product?.price_wholesale == null ? null : new Decimal(product.price_wholesale);
+    if (!catalogPrice?.isFinite() || !catalogPrice.gt(0)) {
       throw new WholesalePricingError("WHOLESALE_PRICE_MISSING");
     }
     const quantity = new Decimal(item.quantity);
@@ -82,11 +82,8 @@ export async function applyWholesalePricing(
         || (product.unit_type === "UNIT" && !quantity.isInteger())) {
       throw new WholesalePricingError("WHOLESALE_INVALID_QUANTITY");
     }
-    if (!new Decimal(item.unitPrice).eq(product.price_wholesale)) {
-      throw new WholesalePricingError("WHOLESALE_PRICE_MISMATCH");
-    }
-    // Initial threshold is merchandise at catalog wholesale prices, before discounts/shipping.
-    candidate = candidate.plus(quantity.mul(product.price_wholesale).toDecimalPlaces(2, Decimal.ROUND_HALF_UP));
+    // Initial threshold is merchandise at catalog wholesale prices, before manual prices, discounts/shipping.
+    candidate = candidate.plus(quantity.mul(catalogPrice).toDecimalPlaces(2, Decimal.ROUND_HALF_UP));
     if (product.unit_type === "UNIT") candidateUnitQuantity = candidateUnitQuantity.plus(quantity);
   }
   if (customer.pricing_tier === "RETAIL") {
