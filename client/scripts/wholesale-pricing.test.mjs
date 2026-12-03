@@ -78,7 +78,7 @@ test("line rounding and payload/global discount remain arithmetically consistent
   const payload = h.saleItemPayload(cart[0], 50); assert.deepEqual(payload, { idProduct: 1, quantity: 0.15, unitPrice: 0.1, discount: 0.02, total: 0 });
 });
 for (const [value, label] of [["RETAIL", "Minorista"], ["WHOLESALE", "Mayorista"], [null, "No registrado"]]) test(`historical ${value} maps to ${label}`, () => assert.equal(h.salePricingLabel(value), label));
-for (const code of ["WHOLESALE_DISABLED", "WHOLESALE_CUSTOMER_REQUIRED", "WHOLESALE_CUSTOMER_INVALID", "WHOLESALE_CUSTOMER_NOT_FOUND", "WHOLESALE_CUSTOMER_INACTIVE", "WHOLESALE_MINIMUM_NOT_REACHED", "WHOLESALE_PRICE_MISSING", "WHOLESALE_PRICE_MISMATCH", "WHOLESALE_INVALID_QUANTITY"]) test(`${code} uses safe text and requires refresh`, () => { assert.equal(h.salePricingError(code).refresh, true); assert.ok(!h.salePricingError(code).message.includes(code)); });
+for (const code of ["WHOLESALE_DISABLED", "WHOLESALE_CUSTOMER_REQUIRED", "WHOLESALE_CUSTOMER_INVALID", "WHOLESALE_CUSTOMER_NOT_FOUND", "WHOLESALE_CUSTOMER_INACTIVE", "WHOLESALE_MINIMUM_NOT_REACHED", "WHOLESALE_PRICE_MISSING", "WHOLESALE_INVALID_QUANTITY"]) test(`${code} uses safe text and requires refresh`, () => { assert.equal(h.salePricingError(code).refresh, true); assert.ok(!h.salePricingError(code).message.includes(code)); });
 test("concurrent conflict preserves same-key retry without policy refresh", () => assert.equal(h.salePricingError("SALE_CONCURRENT_CHANGE").refresh, false));
 test("unknown code never becomes raw SQL display text", () => assert.equal(h.salePricingError("SELECT secret FROM business"), null));
 

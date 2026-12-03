@@ -1,3 +1,4 @@
+import { CartUnitPrice } from "./CartUnitPrice";
 import { Trash2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -9,11 +10,18 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui/table";
-import type { CartItem, ProductUnitType } from "../../types";
+import type { CartItem, ProductUnitType, SalePricingType } from "../../types";
 import { PRODUCT_UNIT_TYPE_OPTIONS } from "../../types";
 
 type Props = {
   items: CartItem[];
+  pricingType: SalePricingType;
+  unitPriceDrafts: Record<number, string>;
+  disabled?: boolean;
+  onUnitPriceChange: (idProduct: number, value: string) => void;
+  onUnitPriceBlur: (idProduct: number) => void;
+  onUnitPriceReset: (idProduct: number) => void;
+
   errors: Record<string, string>;
   onQuantityChange: (idProduct: number, quantity: number) => void;
   onDiscountPercentChange: (idProduct: number, value: number) => void;
@@ -44,6 +52,7 @@ const getQuantityMin = (unitType: ProductUnitType): string => {
 
 export const CartTable = ({
   items,
+  pricingType, unitPriceDrafts, disabled, onUnitPriceChange, onUnitPriceBlur, onUnitPriceReset,
   errors,
   onQuantityChange,
   onDiscountPercentChange,
@@ -79,10 +88,14 @@ export const CartTable = ({
                     <p className="text-xs text-muted-foreground">
                       Stock: {item.stockQuantity} {unitOption?.shortLabel ?? "u."}
                     </p>
-                    <p className="text-sm font-semibold">
-                      {formatMoney(item.unitPrice)}
-                    </p>
+
                   </div>
+                </div>
+
+                <div className="mt-3">
+                  <CartUnitPrice item={item} pricingType={pricingType} draft={unitPriceDrafts[item.idProduct]}
+                    error={errors[`items.${index}.unitPrice`]} disabled={disabled}
+                    onChange={onUnitPriceChange} onBlur={onUnitPriceBlur} onReset={onUnitPriceReset} />
                 </div>
 
                 <div className="mt-3 grid grid-cols-2 gap-3">
@@ -219,7 +232,9 @@ export const CartTable = ({
                     </TableCell>
 
                     <TableCell className="font-semibold">
-                      {formatMoney(item.unitPrice)}
+                      <CartUnitPrice item={item} pricingType={pricingType} draft={unitPriceDrafts[item.idProduct]}
+                    error={errors[`items.${index}.unitPrice`]} disabled={disabled}
+                    onChange={onUnitPriceChange} onBlur={onUnitPriceBlur} onReset={onUnitPriceReset} />
                     </TableCell>
 
                     <TableCell>

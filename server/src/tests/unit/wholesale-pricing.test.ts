@@ -12,7 +12,7 @@ vi.mock("@/modules/notifications/services/notifications.service.js", function no
 vi.mock("@/config/public-catalog.config.js", function config() { return { publicCatalogConfig: { enabled: true, businessSlug: "selected-tenant" } }; });
 
 import { createSaleService, createSaleWithinTransaction } from "@/modules/businesses-app/sales/services/sales.service.js";
-import { createSaleSchema } from "@/modules/businesses-app/sales/validations/sales.validations.js";
+import { createSaleSchema, createSaleDetailSchema } from "@/modules/businesses-app/sales/validations/sales.validations.js";
 import { createSaleController } from "@/modules/businesses-app/sales/controllers/sales.controller.js";
 import { mapSale } from "@/modules/businesses-app/sales/helpers/sale.mapper.js";
 import { mapCustomer } from "@/modules/businesses-app/customers/helpers/customer.mapper.js";
@@ -38,6 +38,13 @@ function payload(quantity = 5, pricingType: "RETAIL" | "WHOLESALE" = "WHOLESALE"
     items: [{ idProduct: 5, quantity, unitPrice: 10000, discount: 0, total: amount }],
     payments: [{ idPaymentMethod: 8, amount, status: "CONFIRMED" }],
   });
+}
+function manualPayload(quantity: number, unitPrice: number, discount = 0) {
+  const data = payload(quantity);
+  const gross = new Decimal(quantity).mul(unitPrice).toDecimalPlaces(2).toNumber();
+  const total = new Decimal(gross).minus(discount).toNumber();
+  return createSaleSchema.parse({ ...data, subtotal: gross, discountTotal: discount, total,
+    items: [{ ...data.items[0], unitPrice, total, discount }], payments: [{ ...data.payments[0], amount: total }] });
 }
 function calls(fragment: string) { return mocks.query.mock.calls.filter(function match(call) { return String(call[0]).includes(fragment); }); }
 function response() { const res = { status: vi.fn(), json: vi.fn() }; res.status.mockReturnValue(res); res.json.mockReturnValue(res); return res; }
@@ -122,7 +129,8 @@ describe("Configurable initial wholesale qualification", function qualification(
     quantityPolicy(); product!.price_wholesale = null;
     await expect(createSaleService(payload(3))).rejects.toMatchObject({ code: "WHOLESALE_PRICE_MISSING" });
     product!.price_wholesale = 9999;
-    await expect(createSaleService(payload(3))).rejects.toMatchObject({ code: "WHOLESALE_PRICE_MISMATCH" });
+    await createSaleService(payload(3));
+    expect(calls("sp_create_sale_detail")[0][1][6]).toBe(10000);
     product!.price_wholesale = 10000;
     await expect(createSaleService(payload(3.5))).rejects.toMatchObject({ code: "WHOLESALE_INVALID_QUANTITY" });
   });
@@ -235,16 +243,55 @@ describe("F10.1 wholesale sales, DB-free", function sales() {
     mocks.query.mockRejectedValueOnce({ sqlMessage: "El cliente indicado no pertenece al negocio o esta inactivo" });
     await expect(createSaleService(payload())).rejects.toMatchObject({ code: "WHOLESALE_CUSTOMER_INVALID" });
   });
-  it.each([null, 0, -1])("missing/invalid wholesale price %s never falls back", async function missing(price) {
+  it.each([null, 0, -1, NaN, Infinity])("missing/invalid wholesale price %s never falls back", async function missing(price) {
     product!.price_wholesale = price; await expect(createSaleService(payload())).rejects.toMatchObject({ code: "WHOLESALE_PRICE_MISSING" });
   });
   it("inactive/foreign product cannot supply a price", async function foreignProduct() {
     product = null; await expect(createSaleService(payload())).rejects.toMatchObject({ code: "WHOLESALE_PRICE_MISSING" });
     expect(calls("FROM products")[0][1]).toEqual([7, 5]);
   });
-  it("client unit price cannot bypass wholesale rule", async function mismatch() {
-    product!.price_wholesale = 9000;
-    await expect(createSaleService(payload())).rejects.toMatchObject({ code: "WHOLESALE_PRICE_MISMATCH" });
+  it("manual wholesale uses catalog candidate 50000 while charging 40000 and promotes", async function manual() {
+    product!.price_wholesale = 25000;
+    await createSaleService(manualPayload(2, 20000));
+    expect(mocks.commit).toHaveBeenCalledOnce();
+    expect(calls("UPDATE customers")).toHaveLength(1);
+    expect(calls("sp_create_sale_detail")[0][1]).toEqual([7, 4, 20, 5, 2, 2, 20000, 0, 40000]);
+    expect(product!.price_wholesale).toBe(25000);
+    expect(calls("UPDATE products")).toHaveLength(0);
+  });
+  it("a higher manual price cannot qualify an insufficient catalog candidate", async function minimum() {
+    product!.price_wholesale = 25000;
+    await expect(createSaleService(manualPayload(1, 100000))).rejects.toMatchObject({ code: "WHOLESALE_MINIMUM_NOT_REACHED" });
+    expect(calls("sp_create_sale_detail")).toHaveLength(0);
+    expect(mocks.rollback).toHaveBeenCalledOnce();
+  });
+  it("existing WHOLESALE allows 8500 against catalog 10000 without initial minimum", async function existingManual() {
+    customer!.pricing_tier = "WHOLESALE";
+    await createSaleService(manualPayload(1, 8500));
+    expect(calls("sp_create_sale_detail")[0][1][6]).toBe(8500);
+    expect(calls("UPDATE customers")).toHaveLength(0);
+    expect(product!.price_wholesale).toBe(10000);
+  });
+  it("manual unit price remains effective with discounts and balanced payments", async function discountedManual() {
+    customer!.pricing_tier = "WHOLESALE"; product!.price_wholesale = 5000;
+    const data = manualPayload(3, 4800, 1440);
+    await createSaleService(data);
+    expect(calls("sp_create_sale_detail")[0][1].slice(5)).toEqual([3, 4800, 1440, 12960]);
+    expect(data.payments[0].amount).toBe(12960);
+  });
+  it("QUANTITY still qualifies only on units, independently of charged price", async function manualQuantity() {
+    policy.wholesale_qualification_type = "QUANTITY"; policy.wholesale_minimum_quantity = 3;
+    await createSaleService(manualPayload(3, 4800));
+    expect(calls("UPDATE customers")).toHaveLength(1);
+    await expect(createSaleService(manualPayload(2, 100000))).rejects.toMatchObject({ code: "WHOLESALE_MINIMUM_NOT_REACHED" });
+  });
+  it.each([0, -1, NaN, Infinity, 1.001])("HTTP still rejects invalid applied price %s", function invalidPrice(unitPrice) {
+    expect(createSaleDetailSchema.safeParse({ idProduct: 5, quantity: 1, unitPrice, discount: 0, total: 1 }).success).toBe(false);
+  });
+  it("HTTP rejects inconsistent totals and payment balance for manual prices", function invalidTotal() {
+    const data = manualPayload(2, 4800);
+    expect(createSaleSchema.safeParse({ ...data, items: [{ ...data.items[0], total: 10000 }] }).success).toBe(false);
+    expect(createSaleSchema.safeParse({ ...data, payments: [{ ...data.payments[0], amount: 10000 }] }).success).toBe(false);
   });
   it.each([["UNIT", 1.1], ["KG", 1.001]])("validates %s quantity %s without DB rounding", async function precision(unit, quantity) {
     product!.unit_type = String(unit);
