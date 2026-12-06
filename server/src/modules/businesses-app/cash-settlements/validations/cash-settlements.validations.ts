@@ -1,3 +1,4 @@
+import { businessFilterDateSchema } from "@/shared/temporal.validations.js";
 import { z } from "zod";
 
 const emptyStringToNull = z.literal("").transform(function transformEmptyString() {
@@ -62,7 +63,7 @@ export const cashSettlementListQuerySchema = z
     page: z.coerce.number().int().min(1).optional().default(1),
     limit: z.coerce.number().int().min(1).max(100).optional().default(15),
     collectorUserId: z.coerce.number().int().positive().optional().nullable(),
-    startDate: z.coerce.date().optional().nullable(),
-    endDate: z.coerce.date().optional().nullable(),
+    startDate: businessFilterDateSchema().optional(),
+    endDate: businessFilterDateSchema(true).optional(),
   })
   .strict();

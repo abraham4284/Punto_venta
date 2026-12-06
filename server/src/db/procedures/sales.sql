@@ -14,7 +14,8 @@ CREATE PROCEDURE sp_create_sale(
   IN p_total DECIMAL(18,2),
   IN p_observation VARCHAR(255) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci,
   IN p_idOrder INT,
-  IN p_delivery_fee DECIMAL(18,2)
+  IN p_delivery_fee DECIMAL(18,2),
+  IN p_recorded_at_utc DATETIME
 )
 BEGIN
   DECLARE v_idSale INT;
@@ -120,6 +121,10 @@ BEGIN
     END IF;
   END IF;
 
+  IF p_recorded_at_utc IS NULL THEN
+    SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'SALE_UTC_INSTANT_REQUIRED';
+  END IF;
+
   INSERT INTO sales (
     idBusiness,
     idUser,
@@ -150,13 +155,13 @@ BEGIN
     COALESCE(p_delivery_fee, 0),
     p_idDeposit,
     p_idCashSession,
-    NOW(),
+    p_recorded_at_utc,
     p_subtotal,
     p_discount_total,
     p_total,
     'COMPLETED',
     p_observation,
-    NOW()
+    p_recorded_at_utc
   );
 
   SET v_idSale = LAST_INSERT_ID();

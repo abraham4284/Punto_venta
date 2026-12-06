@@ -98,7 +98,8 @@ CREATE PROCEDURE sp_create_purchase(
   IN p_discountTotal DECIMAL(18,2),
   IN p_total DECIMAL(18,2),
   IN p_observation VARCHAR(255) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci,
-  IN p_details JSON
+  IN p_details JSON,
+  IN p_recorded_at_utc DATETIME
 )
 BEGIN
   DECLARE v_idPurchase INT;
@@ -170,6 +171,10 @@ BEGIN
 
   START TRANSACTION;
 
+  IF p_recorded_at_utc IS NULL THEN
+    SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'PURCHASE_UTC_INSTANT_REQUIRED';
+  END IF;
+
   INSERT INTO purchases (
     purchase_number,
     idempotency_key,
@@ -190,13 +195,13 @@ BEGIN
     p_idBusiness,
     p_idSupplier,
     p_idUser,
-    NOW(),
+    p_recorded_at_utc,
     p_subtotal,
     p_discountTotal,
     p_total,
     p_observation,
     'COMPLETED',
-    NOW()
+    p_recorded_at_utc
   );
 
   SET v_idPurchase = LAST_INSERT_ID();

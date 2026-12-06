@@ -1,7 +1,7 @@
 import { readFileSync } from "node:fs";
 import type { Request, Response } from "express";
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { businessDateRange, businessDateTimeToDate, businessPeriods, currentBusinessDate, parseBusinessLocalDate } from "@/helpers/business-time.helper.js";
+import { businessDateRange, businessDateTimeToDate, businessPeriods, currentBusinessDate, parseBusinessLocalDate, sqlUtc, sqlUtcToDate, businessMonths, scheduledInstant, expiresAfterDays } from "@/helpers/business-time.helper.js";
 import { businessDateTimeQuery } from "@/helpers/business-datetime-query.helper.js";
 
 const { query } = vi.hoisted(function mocks() { return { query: vi.fn() }; });
@@ -14,84 +14,66 @@ import { getPurchasesController } from "@/modules/businesses-app/purchases/contr
 import { getSalesService } from "@/modules/businesses-app/sales/services/sales.service.js";
 import { getDashboardDataService } from "@/modules/businesses-app/dashboard/services/dashboard.service.js";
 
-const now = new Date("2026-11-26T01:30:00Z"); // 25 November, 22:30 in Argentina.
-const bounds = businessDateRange("2026-11-25", "2026-11-25");
+const now = new Date("2026-12-05T01:30:00Z");
+const bounds = businessDateRange("2026-12-04", "2026-12-04");
 const dataset = [
-  { date: "2026-11-24 23:59:00", total: 100000, status: "COMPLETED" },
-  { date: "2026-11-25 00:00:00", total: 10000, status: "COMPLETED" },
-  { date: "2026-11-25 00:30:00", total: 20000, status: "COMPLETED" },
-  { date: "2026-11-25 22:00:00", total: 50000, status: "CANCELLED" },
-  { date: "2026-11-26 00:00:00", total: 200000, status: "COMPLETED" },
+  { date: "2026-12-04 02:59:59", total: 100000, status: "COMPLETED" },
+  { date: "2026-12-04 03:00:00", total: 10000, status: "COMPLETED" },
+  { date: "2026-12-05 00:30:00", total: 20000, status: "COMPLETED" },
+  { date: "2026-12-05 02:00:00", total: 50000, status: "CANCELLED" },
+  { date: "2026-12-05 03:00:00", total: 200000, status: "COMPLETED" },
 ];
-function response() {
-  const res = { status: vi.fn(), json: vi.fn() };
-  res.status.mockReturnValue(res); res.json.mockReturnValue(res);
-  return res;
-}
-
+function response() { const res = { status: vi.fn(), json: vi.fn() }; res.status.mockReturnValue(res); res.json.mockReturnValue(res); return res; }
 beforeEach(function reset() { vi.resetAllMocks(); });
-
-describe("Argentine business calendar", function calendar() {
-  it("keeps a LocalDate as a calendar and binds exclusive SQL boundaries", function day() {
-    expect(parseBusinessLocalDate("2026-11-25")).toBe("2026-11-25");
-    expect(bounds).toEqual({ startDate: "2026-11-25 00:00:00", endDate: "2026-11-26 00:00:00" });
-    expect(businessDateRange("2026-11-24", "2026-11-25").startDate).toBe("2026-11-24 00:00:00");
-    expect(businessDateRange("2026-11-25", undefined)).toEqual({ startDate: bounds.startDate, endDate: null });
-    expect(businessDateRange(undefined, "2026-11-25")).toEqual({ startDate: null, endDate: bounds.endDate });
+describe("UTC storage and business calendar", function calendar() {
+  it("strict civil dates and inclusive calendar ranges become exclusive UTC ranges", function ranges() {
+    expect(bounds).toEqual({ startDate: "2026-12-04 03:00:00", endDate: "2026-12-05 03:00:00" });
+    expect(businessDateRange(undefined, "2026-12-04")).toEqual({ startDate: null, endDate: bounds.endDate });
+    expect(businessDateRange("2026-12-04", undefined)).toEqual({ startDate: bounds.startDate, endDate: null });
     expect(businessDateRange("", null)).toEqual({ startDate: null, endDate: null });
+    expect(() => businessDateRange("2026-12-05", "2026-12-04")).toThrow();
+    expect(businessDateRange("2024-02-29", "2024-02-29").endDate).toBe("2024-03-01 03:00:00");
   });
-  it.each(["2026-02-30", "2026-13-01", "25/11/2026", "2026-11-25T00:00:00Z", " ", ["2026-11-25"]])("rejects invalid date %j", function invalid(value) {
+  it.each(["2026-02-30", "2026-13-01", "2026-00-01", "05/12/2026", "2026-12-05T00:00:00Z", " ", ["2026-12-05"]])("rejects invalid calendar %j", function invalid(value) {
     expect(() => parseBusinessLocalDate(value)).toThrow();
   });
-  it("validates leap days and reversed ranges", function leap() {
-    expect(businessDateRange("2024-02-29", "2024-02-29").endDate).toBe("2024-03-01 00:00:00");
-    expect(() => businessDateRange("2026-11-26", "2026-11-25")).toThrow();
-  });
   it.each([
-    ["2026-11-24 23:59:00", false],
-    ["2026-11-25 00:00:00", true],
-    ["2026-11-25 00:30:00", true],
-    ["2026-11-25 20:59:00", true],
-    ["2026-11-25 21:00:00", true],
-    ["2026-11-25 23:59:00", true],
-    ["2026-11-26 00:00:00", false],
-  ])("classifies commercial time %s without a UTC day shift", function classify(value, included) {
-    expect(value >= bounds.startDate! && value < bounds.endDate!).toBe(included);
-    expect(currentBusinessDate(businessDateTimeToDate(value))).toBe(value.slice(0, 10));
+    ["2026-12-04T23:59:59Z", "2026-12-04"], ["2026-12-05T00:00:00Z", "2026-12-04"],
+    ["2026-12-05T02:59:59Z", "2026-12-04"], ["2026-12-05T03:00:00Z", "2026-12-05"],
+    ["2026-12-05T03:30:00Z", "2026-12-05"], ["2026-12-01T02:59:59Z", "2026-11-30"],
+    ["2026-12-01T03:00:00Z", "2026-12-01"], ["2027-01-01T02:59:59Z", "2026-12-31"],
+    ["2027-01-01T03:00:00Z", "2027-01-01"],
+  ])("classifies instant %s as commercial day %s", function boundary(instant, date) {
+    expect(currentBusinessDate(new Date(instant))).toBe(date);
   });
-  it("uses the commercial day/month/year near UTC transitions", function periods() {
-    expect(businessPeriods(now)).toEqual({
-      todayStart: bounds.startDate, tomorrowStart: bounds.endDate,
-      monthStart: "2026-11-01 00:00:00", nextMonthStart: "2026-12-01 00:00:00", currentYear: 2026,
-    });
-    expect(businessPeriods(new Date("2027-01-01T02:59:59Z"))).toMatchObject({
-      todayStart: "2026-12-31 00:00:00", tomorrowStart: "2027-01-01 00:00:00",
-      monthStart: "2026-12-01 00:00:00", nextMonthStart: "2027-01-01 00:00:00", currentYear: 2026,
-    });
-    expect(businessPeriods(new Date("2027-01-01T03:00:00Z"))).toMatchObject({ currentYear: 2027, monthStart: "2027-01-01 00:00:00" });
-    expect(businessPeriods(new Date("2026-12-01T03:30:00Z"))).toMatchObject({ monthStart: "2026-12-01 00:00:00", nextMonthStart: "2027-01-01 00:00:00" });
+  it("uses the commercial period, not UTC month/year", function periods() {
+    expect(businessPeriods(new Date("2027-01-01T02:59:59Z"))).toEqual({ todayStart: "2026-12-31 03:00:00", tomorrowStart: "2027-01-01 03:00:00", monthStart: "2026-12-01 03:00:00", nextMonthStart: "2027-01-01 03:00:00", currentYear: 2026 });
+    expect(businessMonths(2026)[11]).toEqual({ monthNumber: 12, startAt: "2026-12-01 03:00:00", endAt: "2027-01-01 03:00:00" });
   });
-  it("reads storage DATETIME in its declared zone and preserves milliseconds", function reading() {
-    expect(businessDateTimeToDate("2026-11-25 00:30:00").toISOString()).toBe("2026-11-25T03:30:00.000Z");
-    expect(businessDateTimeToDate("2026-11-25 22:30:00.123456").toISOString()).toBe("2026-11-26T01:30:00.123Z");
-    expect(businessDateTimeToDate("2026-11-25 00:30:00", "UTC").toISOString()).toBe("2026-11-25T00:30:00.000Z");
-    const options = businessDateTimeQuery("SELECT fixture");
-    const cast = options.typeCast;
-    if (typeof cast !== "function") throw new Error("Expected local query typeCast");
-    const next = vi.fn().mockReturnValue(12);
-    const field = { type: "DATETIME", name: "sale_date", table: "s", string: () => "2026-11-25 00:30:00" } as Parameters<typeof cast>[0];
-    expect(cast(field, next)).toEqual(new Date("2026-11-25T03:30:00Z"));
-    expect(cast({ ...field, string: () => null }, next)).toBeNull();
-    expect(cast({ ...field, type: "LONG" }, next)).toBe(12);
-    expect(cast({ ...field, name: "scheduled_at" }, next)).toBe(12);
+  it("UTC reads never reinterpret a SQL instant as Argentina", function reading() {
+    expect(sqlUtcToDate("2026-12-05 00:07:52").toISOString()).toBe("2026-12-05T00:07:52.000Z");
+    expect(sqlUtcToDate("2026-12-05 01:12:38.123").toISOString()).toBe("2026-12-05T01:12:38.123Z");
+    expect(currentBusinessDate(sqlUtcToDate("2026-12-05 00:07:52"))).toBe("2026-12-04");
+    expect(sqlUtc(new Date("2026-12-05T00:15:00.999Z"))).toBe("2026-12-05 00:15:00");
+    expect(sqlUtc(new Date("2026-12-05T00:15:00.123Z"), 3)).toBe("2026-12-05 00:15:00.123");
+    expect(businessDateTimeQuery("SELECT fixture")).toEqual({ sql: "SELECT fixture" });
+  });
+  it.each(["2026-02-30 00:00:00", "2026-12-05 24:00:00", "2026-12-05 00:60:00", "2026-12-05 00:00:60", "2026-12-05 00:00:00.123456"])('rejects invalid SQL clock %s', function invalid(value) { expect(() => sqlUtcToDate(value)).toThrow(); });
+  it("local schedules convert once; offset instants remain identical", function scheduled() {
+    expect(scheduledInstant("2026-12-04T21:15").toISOString()).toBe("2026-12-05T00:15:00.000Z");
+    expect(scheduledInstant("2026-12-04T21:15:00-03:00").toISOString()).toBe("2026-12-05T00:15:00.000Z");
+    expect(scheduledInstant("2026-12-05T00:15:00Z").toISOString()).toBe("2026-12-05T00:15:00.000Z");
+    expect(businessDateTimeToDate("2026-12-04 21:15:00").toISOString()).toBe("2026-12-05T00:15:00.000Z");
+  });
+  it.each(["2026-03-08 02:30:00", "2026-11-01 01:30:00"])("rejects DST gaps and overlaps %s", function dst(value) {
+    expect(() => businessDateTimeToDate(value, "America/New_York")).toThrow();
   });
 });
-
 describe("Sales and Dashboard forwarding, DB-free", function services() {
   it.each([getSalesController, getPurchasesController])("passes calendar boundaries directly from HTTP without Date coercion", async function http(handler) {
     query.mockResolvedValue([[[], [{ totalRecords: 0 }]]]);
     const res = response();
-    await handler({ query: { startDate: "2026-11-25", endDate: "2026-11-25" }, user: { idBusiness: 7 } } as unknown as Request, res as unknown as Response);
+    await handler({ query: { startDate: "2026-12-04", endDate: "2026-12-04" }, user: { idBusiness: 7 } } as unknown as Request, res as unknown as Response);
     expect(res.status).toHaveBeenCalledWith(200);
     expect(query.mock.calls[0][1].slice(7, 9)).toEqual([bounds.startDate, bounds.endDate]);
   });
@@ -106,6 +88,7 @@ describe("Sales and Dashboard forwarding, DB-free", function services() {
       const name = typeof sql === "string" ? sql : sql.sql;
       const from = name.includes("sp_get_sales") ? params[7] : params[1];
       const until = name.includes("sp_get_sales") ? params[8] : params[2];
+      if (name.includes("MIN(sale_date)")) return [[{ firstSaleDate: sqlUtcToDate(dataset[0].date), lastSaleDate: sqlUtcToDate(dataset[4].date) }]];
       if (name.includes("sp_get_dashboard_charts")) return [[[], [], [], [], [], []]];
       const matches = dataset.filter(function match(row) { return row.date >= String(from) && row.date < String(until); });
       const completed = matches.filter(function effective(row) { return row.status === "COMPLETED"; });
@@ -123,14 +106,14 @@ describe("Sales and Dashboard forwarding, DB-free", function services() {
     expect(dashboard.metrics.todaySalesCount).toBe(history.metrics.completed);
     expect(dashboard.metrics.todaySalesTotal).toBe(history.metrics.completedTotal);
     expect(dashboard.metrics.todayPurchasesTotal).toBe(30000);
-    expect(query.mock.calls[1][1]).toEqual([7, bounds.startDate, bounds.endDate, "2026-11-01 00:00:00", "2026-12-01 00:00:00"]);
-    expect(query).toHaveBeenCalledTimes(3); // No independent purchase fallback clock/query.
+    expect(query.mock.calls[1][1]).toEqual([7, bounds.startDate, bounds.endDate, "2026-12-01 03:00:00", "2027-01-01 03:00:00"]);
+    expect(query).toHaveBeenCalledTimes(4); // Extent metadata shares this business clock; no independent metric clock.
   });
   it("defaults the selected year from the same business clock", async function year() {
     query.mockResolvedValue([[[]]]);
     const data = await getDashboardDataService(7, undefined, new Date("2027-01-01T02:30:00Z"));
     expect(data.selectedYear).toBe(2026);
-    expect(query.mock.calls[1][1]).toEqual([7, 2026, "2026-12-01 00:00:00", "2027-01-01 00:00:00", 2026]);
+    expect(query.mock.calls[2][1]).toEqual([7, JSON.stringify(businessMonths(2026)), "2026-12-01 03:00:00", "2027-01-01 03:00:00", 2026, expect.any(String)]);
   });
   it("keeps row/summary SQL predicates identical and Dashboard ranges independent of the DB clock", function sql() {
     for (const [file, column] of [["sales", "s.sale_date"], ["purchases", "p.purchase_date"]]) {
@@ -145,7 +128,16 @@ describe("Sales and Dashboard forwarding, DB-free", function services() {
     expect(sql.match(/s.sale_date >= p_monthStart/g)).toHaveLength(3);
     expect(sql.match(/s.sale_date < p_nextMonthStart/g)).toHaveLength(3);
     expect(sql).toContain("s.status = 'COMPLETED'");
-    expect(sql).toContain("TIMESTAMPADD(MONTH, months.monthNumber");
-    expect(sql).toContain("SELECT p_currentYear AS year");
+    expect(sql).toContain("s.sale_date >= bounds.startAt");
+    expect(sql).not.toMatch(/YEAR\(s.sale_date\)|MONTH\(s.sale_date\)/);
+    expect(sql).toContain("p_yearBoundaries");
   });
+});
+
+it.each(["UTC", "America/Argentina/Tucuman", "Asia/Tokyo"])("refresh expiration is elapsed duration under TZ %s", function expiration(tz) {
+  const prior = process.env.TZ; process.env.TZ = tz;
+  try {
+    expect(expiresAfterDays(new Date("2026-03-07T15:00:00Z"), 2).toISOString()).toBe("2026-03-09T15:00:00.000Z");
+    expect(() => expiresAfterDays(new Date(NaN), 1)).toThrow();
+  } finally { if (prior === undefined) delete process.env.TZ; else process.env.TZ = prior; }
 });

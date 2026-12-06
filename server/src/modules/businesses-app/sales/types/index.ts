@@ -149,6 +149,7 @@ export interface CreateSalePayload {
 
 export interface CreateSaleProcedurePayload extends CreateSalePayload {
   saleNumber: string;
+  recordedAtUtc: string;
 }
 
 export interface CreateSaleServiceResponse {

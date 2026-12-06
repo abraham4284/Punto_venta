@@ -116,7 +116,7 @@ END$$
 DROP PROCEDURE IF EXISTS sp_order_list$$
 CREATE PROCEDURE sp_order_list(
   IN p_business INT, IN p_status VARCHAR(20) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci, IN p_customer INT, IN p_deposit INT, IN p_fulfillment VARCHAR(20) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci,
-  IN p_search VARCHAR(160) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci, IN p_from DATE, IN p_to DATE, IN p_limit INT, IN p_offset INT
+  IN p_search VARCHAR(160) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci, IN p_from DATETIME, IN p_to DATETIME, IN p_limit INT, IN p_offset INT
 )
 BEGIN
   SELECT o.* FROM orders o
@@ -127,7 +127,7 @@ BEGIN
     AND (p_fulfillment IS NULL OR o.fulfillment_type = p_fulfillment)
     AND (p_search IS NULL OR LOCATE(p_search, o.order_number) > 0 OR LOCATE(p_search, JSON_UNQUOTE(JSON_EXTRACT(o.customer_snapshot, '$.fullName'))) > 0)
     AND (p_from IS NULL OR o.created_at >= p_from)
-    AND (p_to IS NULL OR DATE(o.created_at) <= p_to)
+    AND (p_to IS NULL OR o.created_at < p_to)
   ORDER BY o.created_at DESC, o.idOrder DESC LIMIT p_limit OFFSET p_offset;
 
   -- Same full filtered set as rows, never only the page.
@@ -142,7 +142,7 @@ BEGIN
     AND (p_fulfillment IS NULL OR o.fulfillment_type = p_fulfillment)
     AND (p_search IS NULL OR LOCATE(p_search, o.order_number) > 0 OR LOCATE(p_search, JSON_UNQUOTE(JSON_EXTRACT(o.customer_snapshot, '$.fullName'))) > 0)
     AND (p_from IS NULL OR o.created_at >= p_from)
-    AND (p_to IS NULL OR DATE(o.created_at) <= p_to);
+    AND (p_to IS NULL OR o.created_at < p_to);
 END$$
 
 DROP PROCEDURE IF EXISTS sp_order_products$$

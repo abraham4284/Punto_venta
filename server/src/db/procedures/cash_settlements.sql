@@ -155,7 +155,7 @@ BEGIN
   WHERE cs.idBusiness = p_idBusiness
     AND (p_collectorUserId IS NULL OR cs.collector_user_id = p_collectorUserId)
     AND (p_startDate IS NULL OR cs.settled_at >= p_startDate)
-    AND (p_endDate IS NULL OR cs.settled_at <= p_endDate)
+    AND (p_endDate IS NULL OR cs.settled_at < p_endDate)
   ORDER BY cs.settled_at DESC, cs.idCashSettlement DESC
   LIMIT p_limit OFFSET p_offset;
 
@@ -164,7 +164,7 @@ BEGIN
   WHERE cs.idBusiness = p_idBusiness
     AND (p_collectorUserId IS NULL OR cs.collector_user_id = p_collectorUserId)
     AND (p_startDate IS NULL OR cs.settled_at >= p_startDate)
-    AND (p_endDate IS NULL OR cs.settled_at <= p_endDate);
+    AND (p_endDate IS NULL OR cs.settled_at < p_endDate);
 END$$
 
 DELIMITER ;

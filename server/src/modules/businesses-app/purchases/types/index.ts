@@ -26,6 +26,7 @@ export interface CreatePurchaseInput {
 
 export interface CreatePurchaseProcedureInput extends CreatePurchaseInput {
   purchaseNumber: string;
+  recordedAtUtc: string;
 }
 
 export interface CreatePurchaseServiceResponse {

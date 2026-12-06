@@ -1,3 +1,4 @@
+import { businessFilterInstant } from "@/helpers/business-time.helper.js";
 import { z } from "zod";
 
 export interface FieldError {
@@ -58,12 +59,5 @@ export function parseOptionalPositiveInteger(value: unknown): number | null {
 }
 
 export function parseOptionalDate(value: unknown, endOfDay: boolean): Date | null {
-  if (typeof value !== "string" || !value.trim()) return null;
-
-  if (/^\d{4}-\d{2}-\d{2}$/.test(value)) {
-    return new Date(`${value}T${endOfDay ? "23:59:59" : "00:00:00"}`);
-  }
-
-  const parsed = new Date(value);
-  return Number.isNaN(parsed.getTime()) ? null : parsed;
+  return businessFilterInstant(value, endOfDay);
 }

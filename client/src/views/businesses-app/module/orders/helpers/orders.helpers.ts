@@ -1,3 +1,4 @@
+import { formatBusinessDate } from "@/helpers/businessDate";
 import { Decimal } from "decimal.js";
 import { isAxiosError } from "axios";
 import { createIdempotencyKey } from "@/helpers/idempotency.helper";
@@ -15,7 +16,7 @@ export const nextOrderStep = (status: OrderStatus): { status: "CONFIRMED" | "PRE
 export const orderMoney = (value: number) => new Intl.NumberFormat("es-AR", { style: "currency", currency: "ARS" }).format(value);
 export const orderDate = (value: string) => {
   const date = new Date(value);
-  return Number.isNaN(date.getTime()) ? "—" : date.toLocaleString("es-AR");
+  return Number.isNaN(date.getTime()) ? "—" : formatBusinessDate(value);
 };
 export const orderRequestError = (error: unknown): OrderRequestError => {
   if (isAxiosError(error)) {

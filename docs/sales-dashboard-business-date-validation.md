@@ -1,5 +1,7 @@
 # Calendario comercial en Ventas, Compras y Dashboard
 
+> **Supersedido el 2026-12-06:** ADR-014 establece UTC para instantes. La interpretación argentina registrada aquí es evidencia histórica del operador, no el contrato vigente ni una medición de DB por Codex. Ver [normalización UTC](utc-normalization-validation.md); el gate anterior no se presenta como ejecutado.
+
 > El registro de implementación se conserva como evidencia histórica. Ver el estado operativo vigente en «Actualización operativa posterior — 2026-11-29», al final.
 
 Implementado el 2026-11-25 en `dev` sobre `2644ce6`, con árbol inicial limpio. SQL preparado y gate real pendiente.

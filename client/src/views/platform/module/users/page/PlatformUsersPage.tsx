@@ -29,7 +29,7 @@ const initialCreateForm: CreatePlatformUserBody = {
 
 const formatDate = (value: string | null) => {
   if (!value) return "-";
-  return new Intl.DateTimeFormat("es-AR", {
+  return new Intl.DateTimeFormat("es-AR", { timeZone: "UTC", hourCycle: "h23",
     dateStyle: "short",
     timeStyle: "short",
   }).format(new Date(value));

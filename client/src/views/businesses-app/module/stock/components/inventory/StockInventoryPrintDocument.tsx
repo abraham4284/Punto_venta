@@ -1,3 +1,4 @@
+import { BUSINESS_TIME_ZONE } from "@/helpers/businessDate";
 import type { Ref } from "react";
 import { createPortal } from "react-dom";
 import { PRODUCT_UNIT_TYPE_OPTIONS } from "../../../products/types/products.types";
@@ -6,7 +7,7 @@ import type { InventoryPrintReport } from "../../helpers/stock-inventory.helper"
 import "./stock-inventory-print.css";
 
 const quantity = new Intl.NumberFormat("es-AR", { maximumFractionDigits: 2 });
-const timestamp = new Intl.DateTimeFormat("es-AR", { dateStyle: "short", timeStyle: "short" });
+const timestamp = new Intl.DateTimeFormat("es-AR", { timeZone: BUSINESS_TIME_ZONE, hourCycle: "h23", dateStyle: "short", timeStyle: "short" });
 const pageStyle = `@page {
   size: A4 portrait;
   margin: 9mm 10mm 11mm;

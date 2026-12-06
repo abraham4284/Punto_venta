@@ -1,4 +1,4 @@
-import { businessPeriods } from "@/helpers/business-time.helper.js";
+import { businessPeriods, businessMonths, businessYears } from "@/helpers/business-time.helper.js";
 import { businessDateTimeQuery } from "@/helpers/business-datetime-query.helper.js";
 import type { RowDataPacket } from "mysql2";
 import { pool } from "@/db/db.js";
@@ -101,9 +101,14 @@ export async function getDashboardDataService(
     "CALL sp_get_dashboard_metrics(?, ?, ?, ?, ?)",
     [idBusiness, periods.todayStart, periods.tomorrowStart, periods.monthStart, periods.nextMonthStart],
   );
+  const [extent] = await pool.query<RowDataPacket[]>(
+    "SELECT MIN(sale_date) AS firstSaleDate, MAX(sale_date) AS lastSaleDate FROM sales WHERE idBusiness = ?",
+    [idBusiness],
+  );
+  const years = businessYears(extent[0]?.firstSaleDate ?? null, extent[0]?.lastSaleDate ?? null, periods.currentYear);
   const [chartsRows] = await pool.query<RowDataPacket[]>(
-    businessDateTimeQuery("CALL sp_get_dashboard_charts_and_lists(?, ?, ?, ?, ?)"),
-    [idBusiness, selectedYear, periods.monthStart, periods.nextMonthStart, periods.currentYear],
+    businessDateTimeQuery("CALL sp_get_dashboard_charts_and_lists(?, ?, ?, ?, ?, ?)"),
+    [idBusiness, JSON.stringify(businessMonths(selectedYear)), periods.monthStart, periods.nextMonthStart, periods.currentYear, JSON.stringify(years)],
   );
 
   const metricsResult = metricsRows as unknown as DashboardMetricsRow[][];

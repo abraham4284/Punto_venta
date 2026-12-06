@@ -1,3 +1,4 @@
+import { normalizeBusinessSchedule } from "@/helpers/businessDate";
 import { emptyDeliveryProvider, deliveryProviderPayload, type DeliveryProviderInput } from "../../deliveries/helpers/delivery-provider.helpers";
 import { useEffect, useRef, useState } from "react";
 import { useForm } from "@/hooks/useForm";
@@ -51,11 +52,10 @@ export const useOrderConversion = (order: Order, methods: PaymentMethodOption[],
   const submit = async () => {
     if (locked.current || blocked) return;
     setError(null); setErrors({});
-    const scheduled = metadata.scheduledAt ? new Date(metadata.scheduledAt) : null;
     const result = orderConversionPayloadSchema.safeParse({
       idCashSession: cash.currentSession?.idCashSession,
       payments: payments.map((row) => ({ idPaymentMethod: row.idPaymentMethod, amount: row.amount.trim() ? Number(row.amount) : NaN, status: row.status, reference: row.reference || null, observation: row.observation || null })),
-      delivery: order.fulfillmentType === "DELIVERY" ? { ...deliveryProviderPayload(metadata), scheduledAt: scheduled && !Number.isNaN(scheduled.getTime()) ? scheduled.toISOString() : metadata.scheduledAt || null, observation: metadata.observation || null } : null,
+      delivery: order.fulfillmentType === "DELIVERY" ? { ...deliveryProviderPayload(metadata), scheduledAt: normalizeBusinessSchedule(metadata.scheduledAt) || null, observation: metadata.observation || null } : null,
     });
     if (!result.success) { setErrors(mapZodErrors(result.error)); setError("Revisá los datos de pago y entrega indicados."); return; }
     if (order.fulfillmentType === "PICKUP" && result.data.payments.some((row) => row.status !== "CONFIRMED")) { setError("Un retiro solo admite pagos confirmados."); return; }

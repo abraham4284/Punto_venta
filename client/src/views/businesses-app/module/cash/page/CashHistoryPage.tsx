@@ -1,3 +1,4 @@
+import { BUSINESS_TIME_ZONE } from "@/helpers/businessDate";
 import { useEffect, useState } from "react";
 import { Eye } from "lucide-react";
 import { Meta } from "@/components/Meta";
@@ -21,7 +22,7 @@ const formatMoney = (value: number | null): string => {
 
 const formatDateTime = (value: string | null): string => {
   if (!value) return "-";
-  return new Intl.DateTimeFormat("es-AR", { dateStyle: "short", timeStyle: "short" }).format(new Date(value));
+  return new Intl.DateTimeFormat("es-AR", { timeZone: BUSINESS_TIME_ZONE, hourCycle: "h23", dateStyle: "short", timeStyle: "short" }).format(new Date(value));
 };
 
 export const CashHistoryPage = () => {

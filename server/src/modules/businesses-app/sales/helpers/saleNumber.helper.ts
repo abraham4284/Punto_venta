@@ -1,21 +1,9 @@
+import { currentBusinessDate } from "@/helpers/business-time.helper.js";
 import { randomBytes } from "node:crypto";
 
 const SALE_NUMBER_PREFIX = "VTA";
 const CODE_LENGTH = 6;
 const SAFE_ALPHABET = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
-
-function padTwoDigits(value: number): string {
-  return String(value).padStart(2, "0");
-}
-
-function formatCurrentDate(): string {
-  const now = new Date();
-  const year = now.getFullYear();
-  const month = padTwoDigits(now.getMonth() + 1);
-  const day = padTwoDigits(now.getDate());
-
-  return `${year}${month}${day}`;
-}
 
 function generateShortCode(): string {
   const randomValues = randomBytes(CODE_LENGTH);
@@ -28,6 +16,6 @@ function generateShortCode(): string {
   return code;
 }
 
-export function generateSaleNumber(): string {
-  return `${SALE_NUMBER_PREFIX}-${formatCurrentDate()}-${generateShortCode()}`;
+export function generateSaleNumber(now = new Date()): string {
+  return `${SALE_NUMBER_PREFIX}-${currentBusinessDate(now).replaceAll("-", "")}-${generateShortCode()}`;
 }

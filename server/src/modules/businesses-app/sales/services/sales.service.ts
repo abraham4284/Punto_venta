@@ -1,3 +1,4 @@
+import { sqlUtc, operationNow } from "@/helpers/business-time.helper.js";
 import { businessDateTimeQuery } from "@/helpers/business-datetime-query.helper.js";
 import { applyWholesalePricing, WholesalePricingError } from "../helpers/wholesale-pricing.helper.js";
 import type { PoolConnection, RowDataPacket } from "mysql2/promise";
@@ -37,7 +38,7 @@ async function callCreateSaleProcedure(
   data: CreateSaleProcedurePayload,
 ): Promise<SaleIdDbRow> {
   const [rows] = await connection.query<RowDataPacket[]>(
-    "CALL sp_create_sale(?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+    "CALL sp_create_sale(?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
     [
       data.idBusiness,
       data.idUser,
@@ -52,6 +53,7 @@ async function callCreateSaleProcedure(
       data.observation ?? null,
       data.idOrder ?? null,
       data.deliveryFee ?? 0,
+      data.recordedAtUtc,
     ],
   );
   const result = rows as unknown as SaleIdDbRow[][];
@@ -172,9 +174,10 @@ async function callCreateSaleDetailProcedure(
 
 /** Caller owns begin/commit/rollback/release. All economic writes share its connection. */
 export async function createSaleWithinTransaction(connection: PoolConnection, data: CreateSalePayload): Promise<SaleIdDbRow> {
+  const now = operationNow();
   let created: SaleIdDbRow;
   try {
-    created = await callCreateSaleProcedure(connection, { ...data, saleNumber: generateSaleNumber() });
+    created = await callCreateSaleProcedure(connection, { ...data, saleNumber: generateSaleNumber(now), recordedAtUtc: sqlUtc(now) });
   } catch (error) {
     // The header already checks customer tenancy/activity before any economic write.
     if (data.pricingType === "WHOLESALE"

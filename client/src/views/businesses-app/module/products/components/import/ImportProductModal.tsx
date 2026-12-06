@@ -1,3 +1,4 @@
+import { BUSINESS_TIME_ZONE } from "@/helpers/businessDate";
 import { useEffect, useRef, type ChangeEvent, type DragEvent } from "react";
 import {
   Download,
@@ -74,7 +75,7 @@ const existingStockModeOptions: {
 const formatExpiration = (value?: string) => {
   if (!value) return "";
 
-  return new Intl.DateTimeFormat("es-AR", {
+  return new Intl.DateTimeFormat("es-AR", { timeZone: BUSINESS_TIME_ZONE, hourCycle: "h23",
     hour: "2-digit",
     minute: "2-digit",
     day: "2-digit",

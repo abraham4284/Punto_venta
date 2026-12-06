@@ -144,6 +144,7 @@ export async function closeCashSessionService(
 export async function listCashSessionsService(
   filters: CashSessionListFilters,
 ): Promise<PaginatedCashSessionsResponse> {
+  if (filters.startDate && filters.endDate && filters.startDate >= filters.endDate) throw new Error("La fecha desde no puede ser posterior a la fecha hasta");
   const [rows] = await pool.query<RowDataPacket[]>(
     "CALL sp_cash_session_list(?, ?, ?, ?, ?, ?, ?, ?)",
     [

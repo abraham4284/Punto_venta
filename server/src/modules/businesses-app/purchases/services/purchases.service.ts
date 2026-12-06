@@ -1,3 +1,4 @@
+import { sqlUtc, operationNow } from "@/helpers/business-time.helper.js";
 import { businessDateTimeQuery } from "@/helpers/business-datetime-query.helper.js";
 import type { RowDataPacket } from "mysql2";
 import { pool } from "@/db/db.js";
@@ -115,15 +116,17 @@ async function getPurchaseByIdempotencyKeyService(
 export async function createPurchaseService(
   data: CreatePurchaseInput,
 ): Promise<CreatePurchaseServiceResponse> {
+  const now = operationNow();
   const purchaseData: CreatePurchaseProcedureInput = {
     ...data,
     details: getSortedPurchaseDetails(data.details),
-    purchaseNumber: generatePurchaseNumber(),
+    purchaseNumber: generatePurchaseNumber(now),
+    recordedAtUtc: sqlUtc(now),
   };
 
   try {
     const [rows] = await pool.query<RowDataPacket[]>(
-      "CALL sp_create_purchase(?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+      "CALL sp_create_purchase(?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
       [
         purchaseData.idBusiness,
         purchaseData.idUser,
@@ -135,6 +138,7 @@ export async function createPurchaseService(
         purchaseData.total,
         purchaseData.observation ?? null,
         JSON.stringify(purchaseData.details),
+        purchaseData.recordedAtUtc,
       ],
     );
     const result = rows as unknown as [
