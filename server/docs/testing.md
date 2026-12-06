@@ -68,3 +68,7 @@ Gate real combinado de búsqueda y T3. Desde `server/`, ejecutar `node node_modu
 ## Convención temporal UTC (2026-12-06)
 
 UTC DB-free: `npx vitest run --config vitest.business-time.config.ts` sin setup conectado. Gate real `npx vitest run --config vitest.business-time-integration.config.ts` requiere autorización y DB loopback test exacta; no ejecutarlo por inferencia. Diagnóstico/rollout y evidencias: [validación UTC](../../docs/utc-normalization-validation.md).
+
+## F1 comercial backend (2026-12-06)
+
+DB-free `node node_modules/vitest/vitest.mjs run --config vitest.commercial.config.ts --reporter=dot` hereda UTC/regresiones con pool/config mocks y setupFiles vacío. Gate real separado `node node_modules/vitest/vitest.mjs run --config vitest.commercial-integration.config.ts` PREPARED / NOT RUN; exige autorización loopback/DB test exacta y 010 + sales.sql aplicados por operador. Sin reset/DDL automático, fixtures UUID/cleanup FK. [Evidencias](../../docs/f1-commercial-pricing-backend-validation.md).

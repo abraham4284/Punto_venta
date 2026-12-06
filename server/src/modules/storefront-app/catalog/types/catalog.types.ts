@@ -77,6 +77,9 @@ export interface PublicCatalogProductImage {
 }
 
 export interface PublicCatalogProductBase {
+  promotions?: import("@/modules/businesses-app/commercial/services/public-commercial.service.js").PublicCommercialPrice["promotions"];
+  asOf?: string;
+  nextPriceChangeAt?: string | null;
   unitType: ProductUnitType;
   idProduct: number;
   name: string;

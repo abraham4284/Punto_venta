@@ -54,7 +54,7 @@ Tambien existen 413/429 por limites y 500 para fallos inesperados. No todos los 
 
 Orders y Caja usan el mismo calendario para filtros civiles. Caja conserva extremos de instante inclusivos mediante +1 ms al límite exclusivo; no confundir con un día civil. `scheduledAt` acepta ISO con zona o datetime-local legado BUSINESS, convertido una sola vez; UI envía ISO UTC y backend preserva ese instante. Horas locales inválidas, inexistentes o ambiguas se rechazan. Sesiones/expiraciones son duraciones UTC. SaaS/Platform conserva calendario UTC: períodos civiles no se desplazan a Tucumán; `paidAt` manual se etiqueta UTC. Sin configuración de zona por tenant ni cambios del catálogo-web externo.
 
-Contrato implementado, **sin rollout ni certificación de históricos**. [Validación UTC, firmas y bloqueos](utc-normalization-validation.md) · [Auditoría temporal](utc-temporal-audit.md).
+Contrato UTC DEPLOYED / DB SYNCHRONIZED según operador el 2026-12-06; gate HTTP/MySQL/EXPLAIN, diagnóstico Express y contraste histórico independiente NO ACREDITADOS. [Validación UTC, firmas y bloqueos](utc-normalization-validation.md) · [Auditoría temporal](utc-temporal-audit.md).
 
 ## Etiquetas de precios de productos
 
@@ -265,3 +265,9 @@ La base asigna la fecha al ingresar en `WHOLESALE`, la conserva al seguir en ese
 POS usa RETAIL si negocio deshabilitado o sin cliente. Customer RETAIL con todas las lineas compatibles y candidato mayorista >= minimo usa WHOLESALE; Customer WHOLESALE habilitado no repite minimo. Candidato Decimal half-up por linea antes de descuentos/envio. Cambio de cliente/cantidad/productos/politica recalcula todo en el mismo render. Precio mayorista faltante impide promover al minorista; con cliente ya mayorista bloquea agregar ese producto, o conserva y explica una incompatibilidad preexistente al cambiar cliente. No elimina lineas silenciosamente.
 
 Errores mayoristas exigen actualizar politica/cliente/productos antes de retry, con aviso explicito y sin reenvio automatico. Refresh fallido mantiene bloqueo. Pagos manuales no se redistribuyen; pago unico implicito sigue total. Request sin cambios conserva key ante red/500/SALE_CONCURRENT_CHANGE, payload cambiado inicia intento nuevo. Promocion confirmada refresca Customers; detalle usa pricingType historico, NULL = No registrado. Sin campos/rutas nuevas Orders ni cambios a SalePrintDocument. [Evidencia](f10-2-wholesale-pricing-admin-frontend-validation.md).
+
+## F1 — Combos/promociones y precios comerciales opt-in
+
+Contrato aditivo implementado, no desplegado: [API/handoff F2/F3](../server/docs/commercial-pricing.md). CRUD privado /bundles y /product-promotions con permisos específicos; previews/costos bajo commercial.costs.view. POST /sales/commercial-quote y /sales/commercial con sales.create reutilizan Sales y autoridad servidor, sin cambiar POST /sales ni Orders. GET /sales/:id/commercial-details y /commercial-costs agregan metadata agrupada/costos protegidos; legado muestra físicos correctos.
+
+Público conserva price/priceSale/priceWholesale y añade promotions.retail/wholesale independientes, asOf y nextPriceChangeAt. GET /public/catalog/bundles y /bundles/:slug solo publica definiciones activas/vigentes/publicadas con componentes aptos. Cache-Control:no-store; capacidad informativa por depósitos completos, condición wholesale estimada. Sin endpoint público de venta/pedido/reserva ni cambio en catálogo externo. Definitions default disabled/unpublished; no activar campañas antes de consumidores compatibles. [Validación y rollout pendiente](f1-commercial-pricing-backend-validation.md).

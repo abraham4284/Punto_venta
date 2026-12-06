@@ -1,3 +1,4 @@
+import { publicProductPrices } from "@/modules/businesses-app/commercial/services/public-commercial.service.js";
 import type { RowDataPacket } from "mysql2";
 import { publicCatalogConfig } from "@/config/public-catalog.config.js";
 import { pool } from "@/db/db.js";
@@ -100,7 +101,7 @@ export async function getPublicCatalogProductsService(
     PublicCatalogProductDbRow[],
     PublicCatalogTotalDbRow[],
   ];
-  const items = (result[0] ?? []).map(mapPublicCatalogProductListItem);
+  const items = await publicProductPrices((result[0] ?? []).map(mapPublicCatalogProductListItem));
   const total = Number(result[1]?.[0]?.totalRecords ?? 0);
   const totalPages = Math.max(1, Math.ceil(total / filters.limit));
 
@@ -140,5 +141,5 @@ export async function getPublicCatalogProductBySlugService(
 
   const gallery = (result[1] ?? []).map(mapPublicCatalogImage);
 
-  return mapPublicCatalogProductDetail(product, gallery);
+  return (await publicProductPrices([mapPublicCatalogProductDetail(product, gallery)]))[0];
 }

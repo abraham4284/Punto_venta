@@ -102,6 +102,8 @@ export interface DeliveryUserOption {
 }
 
 export interface CreateSaleDetailPayload {
+  /** Server-only; rejected by the legacy HTTP schema. */
+  commercialSnapshot?: import("../../commercial/types/index.js").Snapshot;
   idProduct: number;
   quantity: number;
   unitPrice: number;

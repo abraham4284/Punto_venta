@@ -1,5 +1,8 @@
 # Auditoría temporal UTC — fuentes locales, 2026-12-06
 
+> Actualización posterior (2026-12-06): DEPLOYED / DB SYNCHRONIZED según operador, con smoke manual reportado. Las secciones originales conservan el estado al implementar; sus pendientes de rollout quedan sustituidos por la actualización operativa al final. Gate real UTC/EXPLAIN, diagnóstico Express y contraste histórico independiente NO ACREDITADOS. F1 comercial nueva no está incluida.
+
+
 Fuentes primarias: código activo, schema y procedures del checkout e7587bd; baseline derivado regenerado. No es inventario de routines instaladas ni medición de DB. El prompt informa inventario productivo de 103 DATETIME / 43 tablas, 61 defaults y 14 ON UPDATE; el conteo local siguiente se obtiene del schema fuente, sin equipararlo a producción.
 
 **Schema local:** 103 columnas temporales en 43 tablas; 61 DEFAULT CURRENT_TIMESTAMP y 14 ON UPDATE CURRENT_TIMESTAMP.
@@ -124,3 +127,9 @@ Números VTA/CMP usan currentBusinessDate del mismo instante UTC del alta; SUB u
 ## Verificación histórica pendiente (bloquea producción)
 
 La sesión phpMyAdmin UTC y los exports descritos por el operador son evidencia de entrada, no medición de Express ni prueba de todos los históricos. Sales/Purchases se implementan contra hipótesis UTC y fixtures anonimizados. Antes de activar el pool global deben verificarse también user_sessions.expires_at, fechas de período/pago manual de suscripciones, scheduled_at y legal effective_at/importadores. Si hubo valores locales/mixtos, no desplegar estos consumidores: entregar reconciliación separada con evidencia independiente. No se aplicó ni propone un UPDATE heurístico por horas.
+
+## Actualización operativa informada — 2026-12-06
+
+Según el contexto de auditoría remota aportado para F1: DEV `5930181819e4919c06e9d387a9f893c2a0d11551`, QA `1d9dd65bbdd4346904601200817d84ca6777fc10` y MASTER `0a34fbecd003cdbd17114155878866279e388364`, árbol común `827e50bbee6a7226d5e58602c8046fd74f6ddbde`; PR #198/#199 promovidos y Railway SUCCESS de Cajora API/frontend y API VITRUNO. No es una consulta remota ejecutada por Codex en esta fase. El checkout local inicial F1 limpio en dev / 5930181 sí fue verificado.
+
+Operador confirma UTC y precio manual RETAIL/WHOLESALE **DEPLOYED**, pruebas manuales satisfactorias y DB Local / Test/QA / Producción **DB SYNCHRONIZED**, incluidos sales, purchases, dashboard, orders, cash_sessions y cash_settlements UTC. Sustituye los pendientes anteriores de aplicación/despliegue de esas dos funcionalidades. No acredita gate HTTP/MySQL/EXPLAIN UTC, medición de sesión Express, contraste histórico independiente ni fronteras reales: **NO ACREDITADOS**, permanecen pendientes. Pruebas DB-free/builds/QA de la implementación anterior conservan sus evidencias y fechas originales; esta confirmación no significa que se repitieron. ADR-014 sigue vigente. F1 comercial nueva no está desplegada ni sincronizada por esta confirmación.

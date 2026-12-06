@@ -78,7 +78,7 @@ describe("public catalog transport (mocked pool, no SQL execution)", function tr
       .mockResolvedValueOnce([[[{ ...row, idProduct: 9 }, { ...row, idProduct: 1 }], [{ totalRecords: 2 }]]]);
     const result = await getPublicCatalogProductsService(publicCatalogProductsQuerySchema.parse({ search: "auriculares" }));
     expect(result.items.map(function id(item) { return item.idProduct; })).toEqual([9, 1]);
-    expect(Object.keys(result.items[0]).sort()).toEqual(["idProduct", "name", "slug", "description", "unitType", "price", "priceSale", "priceWholesale", "imageUrl", "category", "saleMode", "availabilityStatus", "availabilityNote", "stockAvailable", "secondaryImageUrl"].sort());
+    expect(Object.keys(result.items[0]).sort()).toEqual(["idProduct", "name", "slug", "description", "unitType", "price", "priceSale", "priceWholesale", "imageUrl", "category", "saleMode", "availabilityStatus", "availabilityNote", "stockAvailable", "secondaryImageUrl", "asOf", "nextPriceChangeAt", "promotions"].sort());
     expect(JSON.stringify(result)).not.toContain("PRIVATE");
   });
   it("controller retains status/message/data envelope and rejects extra search parameters", async function controller() {

@@ -376,7 +376,7 @@ describe("F10.1 contracts and SQL invariants, DB-free", function contracts() {
     }
     expect(mapPublicCatalogProductListItem({ ...publicRow(), price_wholesale: null }).priceWholesale).toBeNull();
     expect((await getPublicCatalogProductsService({ page: 1, limit: 10, search: null, categorySlug: null })).items[0].priceWholesale).toBe(10000);
-    expect(mocks.poolQuery).toHaveBeenLastCalledWith("CALL sp_storefront_get_products(?, ?, ?, ?, ?)", ["selected-tenant", 10, 0, null, null]);
+    expect(mocks.poolQuery).toHaveBeenCalledWith("CALL sp_storefront_get_products(?, ?, ?, ?, ?)", ["selected-tenant", 10, 0, null, null]);
   });
   it("SQL preserves historical NULL, adds defaults/checks and never downgrades in cancellation/refund", function sql() {
     const sale = readFileSync("src/db/procedures/sales.sql", "utf8");
