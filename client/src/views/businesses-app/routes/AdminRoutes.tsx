@@ -1,6 +1,7 @@
 import { Route, Routes } from "react-router-dom";
 import { AdminLayout } from "@/components/layout/AdminLayout";
 import {
+  CommercialAdminPage,
   BusinessessRoutes,
   BusinessSubscriptionRoutes,
   BusinessUsersRoutes,
@@ -28,6 +29,8 @@ export const AdminRoutes = () => {
   return (
     <AdminLayout>
       <Routes>
+        <Route path="/bundles" element={<PermissionRoute permissions={["bundles.view"]}><CommercialAdminPage kind="bundles"/></PermissionRoute>}/>
+        <Route path="/product-promotions" element={<PermissionRoute permissions={["product_promotions.view"]}><CommercialAdminPage kind="product-promotions"/></PermissionRoute>}/>
         <Route
           path="/dashboard/*"
           element={

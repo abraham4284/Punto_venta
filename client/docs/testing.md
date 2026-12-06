@@ -48,3 +48,7 @@ Build y ESLint de los dos componentes aprobados; lint global no ejecutado. QA ad
 ## Convención temporal UTC (2026-12-06)
 
 UTC: `node --test scripts/business-date.test.mjs`; matriz de proceso y QA navegador UTC/Tucumán/Tokyo con fixtures. Límites de API/DB/impresión y pruebas reales pendientes en [validación UTC](../../docs/utc-normalization-validation.md).
+
+## F2 comercial provisional
+
+`npm run test:commercial-pricing` agrega pruebas persistentes node:test con TypeScript/React SSR existentes y Axios stub, sin DB/red. Helpers de payload/dinero/fechas, permisos de costo, capacidad local y componentes reales de ventana/preview. QA browser solo con fixtures; no prueba F1 real. [Comandos/resultados/bloqueo](../../docs/f2-commercial-pricing-frontend-validation.md).

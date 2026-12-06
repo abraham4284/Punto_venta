@@ -17,3 +17,5 @@ export * from './suppliers'
 export * from './dashboard'
 export * from './subscription'
 export * from './business-users'
+
+export * from './commercial'

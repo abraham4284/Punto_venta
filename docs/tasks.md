@@ -1,7 +1,12 @@
 # Roadmap operativo
 
+- [ ] F2 comercial — CRUD/UI administrativo provisional implementado; tipos, navegación, formularios, previews autorizados y tests aislados. Gate F1 21/21 aprobado; Nueva Venta comercial/detalle/impresión aún pendientes. Operador había limitado trabajo a CRUD/UI y luego pidió resolver el gate; la entrega completa F2 no está cerrada. [Evidencias](f2-commercial-pricing-frontend-validation.md).
+- [ ] Deuda no bloqueante: evaluar estandarización SQL del módulo Commercial (duplicación, planes/índices/locks/permisos/round-trips), preservando resolver Decimal y Sales. No convertir queries a procedures ni crear migración en F2.
+
+
 - [x] F1 comercial backend — combos/promociones, resolver Decimal, quote/commit opt-in, costo histórico de nuevas ventas y contratos públicos aditivos implementados; pruebas aisladas/build/baseline y documentación. [Evidencia F1 comercial](f1-commercial-pricing-backend-validation.md).
-- [ ] F1 comercial — aplicar 010 + sales.sql y desplegar en QA autorizado, ejecutar gate HTTP/MySQL/EXPLAIN y smoke con frontend legacy; sin activación de campañas antes de F2/F3 compatibles. SQL/rollout nuevos pendientes, real gate PREPARED / NOT RUN. No recomendar master todavía.
+- [x] F1 comercial — DEPLOYED / DB SYNCHRONIZED en Local/Test-QA/Producción según operador al iniciar F2 (010 + sales.sql). No implica gate real aprobado.
+- [x] F1 comercial — gate HTTP/MySQL/EXPLAIN: 21/21 PASS, MySQL 8.0.33 en loopback/test autorizado; preflight y cleanup con cero residuos verificados. Smoke legacy autenticado incluido en el gate; no certifica otros gates/smokes históricos.
 
 
 - [x] Normalización UTC integral — código, auditoría, regresiones DB-free, builds/lint y QA navegador multi-zona implementados. Sin cambios de históricos, SQL ejecutado ni despliegue. [Evidencia y matriz](utc-normalization-validation.md).

@@ -1,6 +1,8 @@
 # F1 comercial backend — validación 2026-12-06
 
-## Estado de entrega
+> Actualización vigente 2026-12-06: gate real F1 **21/21 PASS**, MySQL 8.0.33 local de test y cleanup verificado. F1 desplegado/sincronizado según operador. La tabla siguiente conserva el estado histórico de entrega original; ver actualización F2 al final.
+
+## Estado histórico de entrega
 
 | Gate | Estado / evidencia |
 | --- | --- |
@@ -146,3 +148,11 @@ Suspender uso del flujo comercial y desactivar/publicación de definiciones medi
 `feat(commercial): add bundles, product promotions and effective pricing core`
 
 Agrega definiciones tenant-safe, resolver Decimal compartido y quote/venta comercial opt-in con revalidación, stock físico agregado e idempotencia por intención. Conserva precios maestros, payloads legacy y Orders; captura costo/snapshots inmutables para nuevas ventas y expone ofertas públicas aditivas sin costos/cache compartido. Incluye migración010/baseline/permisos, regresiones DB-free, gate HTTP/MySQL preparado y documentación F1/handoff. Sin SQL aplicado ni despliegue; requiere gate real y QA antes de master.
+
+## Actualización operativa F2 — 2026-12-06
+
+El contexto aportado por el operador informa DEV `fa1e27e6fdf4788d54d6f70db861555b10a0163a`, QA `324c023833c2c3d87a4411977f25a4c868ada9ba`, MASTER `67ba5cd5d72263868d0ca7de5ca2fe3d87f9355a`, árbol común `72d86bb26960767d530769df3f33a555b0d11e00`, PR #200/#201 promovidos y Railway SUCCESS de Cajora API/frontend/API VITRUNO a las 21:23 UTC (18:23 Argentina). F1 **DEPLOYED / DB SYNCHRONIZED** Local/Test-QA/Producción con 010 + sales.sql según operador; no es verificación independiente de DB ni una consulta remota de Codex. Checkout inicial F2 limpio en dev/fa1e27e sí inspeccionado.
+
+Gate real F1 resuelto y ejecutado el 2026-12-06: **21/21 PASS** en MySQL **8.0.33**, `127.0.0.1:3306`, `NODE_ENV=test`, DB exacta `punto_venta_integration_test`. El bloqueo inicial de configuración se resolvió con el perfil local existente, corroborado por el operador; credenciales solo en memoria, sin modificar .env ni crear .env.test. Preflight de la suite validó sesión UTC +00:00/driver Z, tablas, columna de costo, constraints/índices, cinco permisos, cuerpos/firmas Sales 14/9 y plan activo. Incluye HTTP autenticado, legacy, concurrencia/idempotencia, devoluciones/anulación y cinco EXPLAIN. Cleanup de fixtures UUID aprobado; postflight independiente: cero tenants/usuarios commercialtest y FK checks=1. Sin DDL/reset/migraciones, conexión remota ni datos productivos. Los gates históricos UTC y smokes externos no se certifican por este resultado.
+
+F2 implementa el CRUD/UI independiente provisional solicitado por el operador. El gate F1 ya no bloquea: está aprobado. Nueva Venta comercial, agrupación histórica, costo histórico en detalle e impresión siguen pendientes de implementación; F2 completa todavía no está entregada ni lista para promoción. No activar campañas reales con consumidores incompletos. [Evidencias y alcance pendiente](f2-commercial-pricing-frontend-validation.md).

@@ -65,3 +65,7 @@ SaleDetailsView muestra precio historico: Minorista/Mayorista/No registrado, sin
 ## Convención temporal UTC (2026-12-06)
 
 Instantes ISO con zona se presentan con helpers/businessDate y zona BUSINESS explícita; filtros YYYY-MM-DD son civiles y viajan sin conversión del navegador. datetime-local BUSINESS se convierte a ISO una vez; SaaS usa UTC explícito. [Contrato y validación](../../docs/utc-normalization-validation.md).
+
+## F2 comercial provisional
+
+Módulo [commercial](../src/views/businesses-app/module/commercial) provisional: Route/PermissionRoute → page/hook → Axios BUSINESS; CRUD F1 y preview por selección, sin POS nuevo. Formularios por apertura, estado local y cache acotado aislado por tenant/usuario/permisos, sin store persistente ni costos en tickets. Gate bloqueado limita alcance a borradores/UI; nuevas activaciones/publicaciones deshabilitadas. [Evidencia](../../docs/f2-commercial-pricing-frontend-validation.md).

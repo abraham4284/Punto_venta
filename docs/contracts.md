@@ -268,6 +268,12 @@ Errores mayoristas exigen actualizar politica/cliente/productos antes de retry, 
 
 ## F1 — Combos/promociones y precios comerciales opt-in
 
-Contrato aditivo implementado, no desplegado: [API/handoff F2/F3](../server/docs/commercial-pricing.md). CRUD privado /bundles y /product-promotions con permisos específicos; previews/costos bajo commercial.costs.view. POST /sales/commercial-quote y /sales/commercial con sales.create reutilizan Sales y autoridad servidor, sin cambiar POST /sales ni Orders. GET /sales/:id/commercial-details y /commercial-costs agregan metadata agrupada/costos protegidos; legado muestra físicos correctos.
+Contrato aditivo F1 desplegado y DB sincronizada según operador al 2026-12-06; gate real no acreditado: [API/handoff F2/F3](../server/docs/commercial-pricing.md). CRUD privado /bundles y /product-promotions con permisos específicos; previews/costos bajo commercial.costs.view. POST /sales/commercial-quote y /sales/commercial con sales.create reutilizan Sales y autoridad servidor, sin cambiar POST /sales ni Orders. GET /sales/:id/commercial-details y /commercial-costs agregan metadata agrupada/costos protegidos; legado muestra físicos correctos.
 
 Público conserva price/priceSale/priceWholesale y añade promotions.retail/wholesale independientes, asOf y nextPriceChangeAt. GET /public/catalog/bundles y /bundles/:slug solo publica definiciones activas/vigentes/publicadas con componentes aptos. Cache-Control:no-store; capacidad informativa por depósitos completos, condición wholesale estimada. Sin endpoint público de venta/pedido/reserva ni cambio en catálogo externo. Definitions default disabled/unpublished; no activar campañas antes de consumidores compatibles. [Validación y rollout pendiente](f1-commercial-pricing-backend-validation.md).
+
+## F2 comercial — CRUD administrativo provisional
+
+Client consume las rutas F1 de bundles/product-promotions (list/get/POST/PUT completo/DELETE lógico), preview guardado solo con view + commercial.costs.view + depósito autorizado. Nuevas rutas SPA /admin/bundles y /admin/product-promotions, protegidas por view; acciones manage y etiquetas de permisos sin conceder grants. Estimación local marcada, coma/punto y calendario Tucumán, sin resolver reparto ni cobrar. Altas disabled/private; activación/publicación nuevas bloqueadas en esta entrega provisional. Sin API nueva ni cambio en payloads Sales/Orders/Returns.
+
+Gate F1 real resuelto y aprobado 21/21 en loopback/test; implementación actual limitada al CRUD/UI provisional solicitado. Nueva Venta comercial/detalle/impresión permanecen sin integrar. [Evidencia F2 provisional](f2-commercial-pricing-frontend-validation.md). No modificar catálogo externo ni usarlo para suplir permisos privados.
