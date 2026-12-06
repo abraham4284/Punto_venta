@@ -1,3 +1,4 @@
+import { useCan } from "@/views/businesses-app/hooks/useCan";
 import { useState } from "react";
 import { CheckCircle, FileText, Printer, RotateCcw } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -26,6 +27,7 @@ export const SaleSuccessModal = ({
   onResetForm,
   onViewDetails,
 }: Props) => {
+  const canView=useCan("sales.view");
   const [printing, setPrinting] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -76,6 +78,7 @@ export const SaleSuccessModal = ({
           </p>
         )}
 
+        <p className="text-xs text-muted-foreground">El ticket conserva los detalles físicos e importes originales, sin costos.</p>
         <div className="grid gap-3">
           <Button
             type="button"
@@ -91,7 +94,7 @@ export const SaleSuccessModal = ({
             Imprimir / Descargar Ticket
           </Button>
 
-          <Button
+          {canView&&<Button
             type="button"
             variant="outline"
             disabled={!idSale || printing}
@@ -100,7 +103,7 @@ export const SaleSuccessModal = ({
           >
             <FileText className="mr-2 h-4 w-4" />
             Ver Detalle de Venta
-          </Button>
+          </Button>}
 
           <Button
             type="button"

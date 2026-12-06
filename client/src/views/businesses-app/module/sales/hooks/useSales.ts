@@ -1,3 +1,11 @@
+import { createSaleFormSchema } from "../validations/sales.validations";
+import { z } from "zod";
+import { useCommercialQuote } from "./useCommercialQuote";
+import { commitCommercialRequest } from "../api/commercial-sales.api";
+import { bundlePricingItems,commercialIntents,CommercialAttempt,commercialSaleFailure } from "../helpers/commercial-sale.helpers";
+import { useAuthStore } from "../../auth/store/auth.store";
+import type { BundleDefinition } from "../../commercial/types";
+import type { BundleCartLine,CommercialCommit } from "../types/commercial";
 import { normalizeBusinessSchedule } from "@/helpers/businessDate";
 import { parseManualUnitPrice } from "../helpers/sale-price-override.helper";
 import type { BusinessResponse } from "../../businesses/types";
@@ -129,8 +137,18 @@ export const useSales = ({ business, customers }: { business: BusinessResponse |
   const submitLockRef = useRef(false);
   const currentSaleIdempotencyKeyRef = useRef<string | null>(null);
 
+  const [commercialMode,setCommercialMode]=useState(false);
+  const [bundles,setBundles]=useState<BundleCartLine[]>([]);
+  const attempt=useRef<CommercialAttempt|null>(null);
+  const commercialCompleted=useRef(false);
+  const [unresolved,setUnresolved]=useState(false),[conflict,setConflict]=useState(false);
+  const [commercialCommitting,setCommercialCommitting]=useState(false);
+  const [acceptBelowCost,setAcceptBelowCost]=useState(false);
+  const [needsBelowCost,setNeedsBelowCost]=useState(false);
+  const auth=useAuthStore(s=>s.user);
+  const scope=`${auth?.idBusiness}:${auth?.idUser}:${[...(auth?.permissions??[])].sort().join(",")}`;
   const selectedCustomer = customers.find((customer) => customer.idCustomer === header.idCustomer) ?? null;
-  const pricing = useMemo(() => getWholesalePricing(business, selectedCustomer, cartDraft, header.idCustomer != null), [business, selectedCustomer, cartDraft, header.idCustomer]);
+  const pricing = useMemo(() => getWholesalePricing(business, selectedCustomer, [...cartDraft,...(commercialMode?bundlePricingItems(bundles,products):[])], header.idCustomer != null), [business, selectedCustomer, cartDraft, header.idCustomer,commercialMode,bundles,products]);
   // Manual prices belong to one pricing context. Clear them before committing
   // either transition; subsequent edits in that same context remain intact.
   if (cartPricingType !== pricing.effectivePricingType) {
@@ -148,9 +166,21 @@ export const useSales = ({ business, customers }: { business: BusinessResponse |
   const cart = useMemo(() => priceSaleCart(cartDraft, pricing.effectivePricingType), [cartDraft, pricing.effectivePricingType]);
   const pricingBlockReason = pricingNeedsRefresh ? "Actualizá y revisá la política, el cliente y los productos antes de reintentar."
     : Object.keys(manualPriceErrors).length ? "Corregí los precios de los productos antes de registrar la venta."
-    : pricing.blockReason ?? (cart.some((item) => item.quantity > item.stockQuantity || item.stockQuantity <= 0) ? "Hay productos sin stock disponible. Revisá el carrito actualizado." : null);
+    : commercialMode&&bundles.some(b=>b.definition.components.some(c=>!products.some(p=>p.idProduct===c.idProduct)))?"Hay componentes sin datos disponibles en este depósito. Actualizá los productos o quitá el combo.":pricing.blockReason ?? (cart.some((item) => item.quantity > item.stockQuantity || item.stockQuantity <= 0) ? "Hay productos sin stock disponible. Revisá el carrito actualizado." : null);
 
-  const totals = useMemo(() => {
+  const intents=useMemo(()=>commercialIntents(cart,bundles),[cart,bundles]);
+  const [deliveryFee,setDeliveryFee]=useState("0");
+  const fee=Number(deliveryFee.replace(",","."));
+  const feeValid=Number.isFinite(fee)&&fee>=0&&fee<=9e12&&new Decimal(fee).decimalPlaces()<=2;
+  const quoteInput=useMemo(()=>commercialMode&&header.idDeposit&&intents.length&&intents.length<=100&&!pricingBlockReason&&feeValid?{idDeposit:header.idDeposit,idCustomer:header.idCustomer,pricingType:pricing.effectivePricingType,items:intents,deliveryFee:delivery.enabled?fee:0}:null,[commercialMode,header.idDeposit,header.idCustomer,pricing.effectivePricingType,intents,delivery.enabled,fee,feeValid,pricingBlockReason]);
+  const commercial=useCommercialQuote(quoteInput,scope,commercialCommitting||unresolved||isOpenSuccessModal);
+  const intentIdentity=JSON.stringify(quoteInput);
+  const [belowCostIntent,setBelowCostIntent]=useState(intentIdentity);
+  if(belowCostIntent!==intentIdentity){setBelowCostIntent(intentIdentity);setNeedsBelowCost(false);}
+  const consentIdentity=intentIdentity+":"+(commercial.quote?.signature??"");
+  const [consentContext,setConsentContext]=useState(consentIdentity);
+  if(consentContext!==consentIdentity&&!unresolved){setConsentContext(consentIdentity);setAcceptBelowCost(false);}
+  const legacyTotals = useMemo(() => {
     const subtotal = cart.reduce((acc, item) => {
       return acc.plus(item.subtotalBeforeDiscount);
     }, new Decimal(0));
@@ -170,6 +200,8 @@ export const useSales = ({ business, customers }: { business: BusinessResponse |
     };
   }, [cart, header.discountPercent]);
 
+  const totals=commercialMode?{subtotal:commercial.quote?.subtotal??0,itemDiscount:commercial.quote?.discountTotal??0,globalDiscount:0,discountTotal:commercial.quote?.discountTotal??0,total:commercial.quote?.total??0}:legacyTotals;
+  const commercialBlockReason=!commercialMode?null:!feeValid?"Revisá el importe de envío.":intents.length>100?"Máximo 100 intenciones de venta.":commercial.loading?"Cotizando demanda conjunta…":commercial.error??(!commercial.quote?"Falta una cotización válida.":!commercial.quote.canCommit?"Stock insuficiente para la demanda conjunta.":!commercial.accepted?"Revisá y aceptá la cotización antes de confirmar.":(needsBelowCost||commercial.quote.warnings.includes("BELOW_COST"))&&!acceptBelowCost?"Aceptá explícitamente la advertencia de bajo costo.":null);
   const paymentTotals = useMemo(() => {
     const usesImplicitSinglePayment =
       payments.length === 1 &&
@@ -218,6 +250,7 @@ export const useSales = ({ business, customers }: { business: BusinessResponse |
 
   const updateHeaderField = useCallback(
     <K extends keyof SaleHeaderInput>(field: K, value: SaleHeaderInput[K]) => {
+      if(submitLockRef.current||attempt.current)return;
       setHeader((current) => ({
         ...current,
         [field]: value,
@@ -229,7 +262,8 @@ export const useSales = ({ business, customers }: { business: BusinessResponse |
 
   const updateDeliveryField = useCallback(
     <K extends keyof SaleDeliveryInput>(field: K, value: SaleDeliveryInput[K]) => {
-      setDelivery((current) => ({
+      if(submitLockRef.current||attempt.current)return;
+    setDelivery((current) => ({
         ...current,
         [field]: value,
       }));
@@ -238,6 +272,7 @@ export const useSales = ({ business, customers }: { business: BusinessResponse |
   );
 
   const toggleDelivery = useCallback((enabled: boolean) => {
+    if(submitLockRef.current||attempt.current)return;
     setDelivery((current) => ({
       ...current,
       enabled,
@@ -250,6 +285,7 @@ export const useSales = ({ business, customers }: { business: BusinessResponse |
       field: K,
       value: SalePaymentInput[K],
     ) => {
+      if(submitLockRef.current||attempt.current)return;
       setPayments((currentPayments) =>
         currentPayments.map((payment) => {
           if (payment.id !== id) return payment;
@@ -265,6 +301,7 @@ export const useSales = ({ business, customers }: { business: BusinessResponse |
   );
 
   const addPaymentRow = useCallback(() => {
+    if(submitLockRef.current||attempt.current)return;
     setPayments((currentPayments) => {
       const normalizedPayments = currentPayments.map((payment, index) => {
         if (index !== 0 || payment.amount.trim()) {
@@ -282,6 +319,7 @@ export const useSales = ({ business, customers }: { business: BusinessResponse |
   }, [totals.total]);
 
   const removePaymentRow = useCallback((id: string) => {
+    if(submitLockRef.current||attempt.current)return;
     setPayments((currentPayments) => {
       if (currentPayments.length <= 1) return currentPayments;
 
@@ -303,6 +341,8 @@ export const useSales = ({ business, customers }: { business: BusinessResponse |
   }, []);
 
   const resetSaleState = () => {
+    if(submitLockRef.current||attempt.current)return;
+    commercialCompleted.current=false;setBundles([]);setDeliveryFee("0");setAcceptBelowCost(false);setNeedsBelowCost(false);
     submitLockRef.current = false;
     currentSaleIdempotencyKeyRef.current = null;
     setSaleLifecycle("DRAFT");
@@ -352,6 +392,8 @@ export const useSales = ({ business, customers }: { business: BusinessResponse |
   );
 
   const changeDeposit = async (idDeposit: number): Promise<boolean> => {
+    if(submitLockRef.current||attempt.current)return false;
+    if(commercialMode){setHeader(h=>({...h,idDeposit}));await fetchProductsByDeposit(idDeposit);return true;}
     if (cart.length > 0 && idDeposit !== header.idDeposit) {
       const confirmed = window.confirm(
         "Cambiar el deposito vaciara el carrito actual. Deseas continuar?",
@@ -376,6 +418,7 @@ export const useSales = ({ business, customers }: { business: BusinessResponse |
   };
 
   const addToCart = (items: ProductSelection[]) => {
+    if(submitLockRef.current||attempt.current)return false;
     if (pricing.requiresWholesalePrice && items.some(({ product }) => !hasWholesalePrice(product))) {
       setError("Este cliente requiere productos con precio mayorista. No se agregó ningún producto de la selección.");
       return false;
@@ -436,6 +479,7 @@ export const useSales = ({ business, customers }: { business: BusinessResponse |
   };
 
   const removeFromCart = (idProduct: number) => {
+    if(submitLockRef.current||attempt.current)return;
     setUnitPriceDrafts((current) => { const next = { ...current }; delete next[idProduct]; return next; });
     setCart((current) =>
       current.filter((item) => item.idProduct !== idProduct),
@@ -443,13 +487,13 @@ export const useSales = ({ business, customers }: { business: BusinessResponse |
   };
 
   const updateItemManualUnitPrice = (idProduct: number, input: string) => {
-    if (saving || saleLifecycle !== "DRAFT") return;
+    if (saving || saleLifecycle !== "DRAFT"||attempt.current) return;
     setUnitPriceDrafts((current) => ({ ...current, [idProduct]: input }));
     const parsed = parseManualUnitPrice(input);
     const value = parsed.value;
     if (value === null) return;
     setCart((current) => current.map((item) => item.idProduct !== idProduct ? item : priceSaleItem({
-      ...item, manualUnitPrice: new Decimal(value).eq(pricing.effectivePricingType === "WHOLESALE" ? (item.priceWholesale ?? 0) : item.priceSale) ? null : value,
+      ...item, manualUnitPrice: !commercialMode&&new Decimal(value).eq(pricing.effectivePricingType === "WHOLESALE" ? (item.priceWholesale ?? 0) : item.priceSale) ? null : value,
     }, item.quantity, item.discountPercent, pricing.effectivePricingType)));
   };
 
@@ -461,13 +505,14 @@ export const useSales = ({ business, customers }: { business: BusinessResponse |
   };
 
   const resetItemManualUnitPrice = (idProduct: number) => {
-    if (saving || saleLifecycle !== "DRAFT") return;
+    if (saving || saleLifecycle !== "DRAFT"||attempt.current) return;
     setUnitPriceDrafts((current) => { const next = { ...current }; delete next[idProduct]; return next; });
     setCart((current) => current.map((item) => item.idProduct !== idProduct ? item
       : priceSaleItem({ ...item, manualUnitPrice: null }, item.quantity, item.discountPercent, pricing.effectivePricingType)));
   };
 
   const updateItemQuantity = (idProduct: number, quantity: number) => {
+    if(submitLockRef.current||attempt.current)return;
     setCart((current) =>
       current.map((item) => {
         if (item.idProduct !== idProduct) return item;
@@ -485,6 +530,7 @@ export const useSales = ({ business, customers }: { business: BusinessResponse |
   };
 
   const updateItemDiscountPercent = (idProduct: number, value: number) => {
+    if(submitLockRef.current||attempt.current)return;
     setCart((current) =>
       current.map((item) => {
         if (item.idProduct !== idProduct) return item;
@@ -500,6 +546,7 @@ export const useSales = ({ business, customers }: { business: BusinessResponse |
   };
 
   const setGlobalDiscountPercent = (value: number) => {
+    if(submitLockRef.current||attempt.current)return;
     setHeader((current) => ({
       ...current,
       discountPercent: Math.min(Math.max(value, 0), 100),
@@ -563,7 +610,42 @@ export const useSales = ({ business, customers }: { business: BusinessResponse |
     };
   };
 
+  const submitCommercial = async(cashSessionId?:number)=>{
+    if(commercialCompleted.current)return {status:false,message:"La venta ya fue registrada."};
+    if(submitLockRef.current||conflict)return {status:false,message:"Resolvé el intento pendiente antes de continuar."};
+    submitLockRef.current=true;setSaving(true);setError(null);
+    try{
+      if(!attempt.current){
+        if(!quoteInput||pricingBlockReason||!feeValid||Object.keys(manualPriceErrors).length)throw new Error("Contexto inválido");
+        if((needsBelowCost||commercial.quote?.warnings.includes("BELOW_COST"))&&!acceptBelowCost)throw new Error("Aceptá explícitamente la advertencia de bajo costo.");
+        const previous=commercial.quote;
+        const latest=await commercial.refresh();
+        if(!latest||!latest.canCommit||!commercial.accepted||latest.signature!==previous?.signature){setError("Revisá y aceptá la cotización actualizada antes de confirmar.");return {status:false,message:"La cotización requiere revisión."};}
+        const meta=buildPayload(cashSessionId);
+        const chosen=payments.filter(p=>p.idPaymentMethod);
+        if(chosen.length!==payments.length||!chosen.length)throw new Error("Seleccioná todos los medios de pago.");
+        const paid=chosen.map(p=>({idPaymentMethod:Number(p.idPaymentMethod),amount:chosen.length===1&&!p.amount.trim()?latest.total:Number(p.amount.replace(",",".")),status:delivery.enabled?p.status:"CONFIRMED" as const,reference:p.reference.trim()||null,observation:p.observation.trim()||null}));
+        if(paid.some(p=>!Number.isFinite(p.amount)||p.amount<=0||new Decimal(p.amount).decimalPlaces()>2)||!paid.reduce((a,p)=>a.plus(p.amount),new Decimal(0)).eq(latest.total))throw new Error("Los pagos deben coincidir exactamente con la cotización.");
+        createSaleFormSchema.parse({idDeposit:quoteInput.idDeposit,idCustomer:quoteInput.idCustomer,idCashSession:Number(cashSessionId??header.idCashSession),items:latest.lines.map(l=>({...l,unitType:products.find(p=>p.idProduct===l.idProduct)?.unitType??"UNIT",stockQuantity:latest.availability.find(a=>a.idProduct===l.idProduct)?.availableQuantity??0})),payments:paid,delivery});
+        const body:CommercialCommit={...quoteInput,idCashSession:Number(cashSessionId??header.idCashSession),expectedSignature:latest.signature,expectedTotal:latest.total,acceptBelowCost,payments:paid,delivery:meta.delivery,observation:meta.observation};
+        attempt.current=new CommercialAttempt(body);
+      }
+      setCommercialCommitting(true);
+      const response=await commitCommercialRequest(attempt.current.payload(),attempt.current.key);
+      const sale=response.data.data.sale;
+      commercialCompleted.current=true;attempt.current=null;setUnresolved(false);setConflict(false);setNewSaleId(sale.idSale);setNewSaleNumber(sale.saleNumber);setBundles([]);clearCart();setSaleLifecycle("COMPLETED");setIsOpenSuccessModal(true);
+      return {status:true,message:"Venta registrada",data:sale};
+    }catch(e){
+      if(e instanceof z.ZodError){const fields=Object.fromEntries(e.issues.map(i=>[i.path.join("."),i.message]));setFieldErrors(fields);setError("Revisá los campos indicados.");return {status:false,message:"Revisá los campos indicados."};}
+      if(e instanceof Error&&!("response" in e)&&!attempt.current){setError(e.message);return {status:false,message:e.message};}
+      const f=commercialSaleFailure(e);setError(f.message);setFieldErrors(f.fields);
+      if(f.uncertain||f.code==="IDEMPOTENCY_KEY_CONFLICT"||f.code==="COMMERCIAL_RETRY_REQUIRED"){setUnresolved(true);setConflict(f.code==="IDEMPOTENCY_KEY_CONFLICT");}
+      else{attempt.current=null;setUnresolved(false);if(f.code==="BELOW_COST_CONFIRMATION_REQUIRED"){setNeedsBelowCost(true);setAcceptBelowCost(false);}if(f.code==="COMMERCIAL_REQUOTE_REQUIRED"){commercial.invalidate();void commercial.refresh();}}
+      return {status:false,message:f.message,refreshPricing:f.code.startsWith("WHOLESALE_")};
+    }finally{submitLockRef.current=false;setSaving(false);setCommercialCommitting(false);}
+  };
   const submitSale = async (cashSessionId?: number) => {
+    if(commercialMode)return submitCommercial(cashSessionId);
     if (saleLifecycle === "COMPLETED") {
       return {
         status: false,
@@ -640,7 +722,14 @@ export const useSales = ({ business, customers }: { business: BusinessResponse |
 
   const acknowledgePricingRefresh = useCallback(() => setPricingNeedsRefresh(false), []);
 
+  const switchCommercialMode=(enabled:boolean)=>{if(submitLockRef.current||attempt.current)return;setCart([]);setUnitPriceDrafts({});setHeader(h=>({...h,discountPercent:0}));setBundles([]);setCommercialMode(enabled);setAcceptBelowCost(false);setNeedsBelowCost(false);commercial.invalidate();};
   return {
+    commercialMode, switchCommercialMode,bundles,commercial,commercialBlockReason,unresolved,conflict,
+    acceptBelowCost,needsBelowCost,setAcceptBelowCost,deliveryFee,
+    setDeliveryFee:(v:string)=>{if(!submitLockRef.current&&!attempt.current)setDeliveryFee(v);},
+    addBundle:(b:BundleDefinition)=>{if(submitLockRef.current||attempt.current)return;setBundles(bs=>bs.some(x=>x.definition.idBundle===b.idBundle)?bs.map(x=>x.definition.idBundle===b.idBundle?{...x,quantity:x.quantity+1}:x):[...bs,{key:createIdempotencyKey(),definition:b,quantity:1}]);},
+    updateBundle:(key:string,quantity:number)=>{if(submitLockRef.current||attempt.current)return;if(Number.isSafeInteger(quantity)&&quantity>0&&quantity<=1000000)setBundles(bs=>bs.map(b=>b.key===key?{...b,quantity}:b));},
+    removeBundle:(key:string)=>{if(!submitLockRef.current&&!attempt.current)setBundles(bs=>bs.filter(b=>b.key!==key));},
     header,
     delivery,
     payments,

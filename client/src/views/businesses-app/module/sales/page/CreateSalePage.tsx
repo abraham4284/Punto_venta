@@ -1,3 +1,6 @@
+import { CommercialPOSPanel } from "../components/create/CommercialPOSPanel";
+import { useAuthStore } from "../../auth/store/auth.store";
+import { usePendingCommercialSale } from "../hooks/usePendingCommercialSale";
 import { useBusinesses } from "../../businesses/hooks/useBusinesses";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
@@ -31,7 +34,7 @@ import { useSaleCashSession, useSales, useSalesHotkeys } from "../hooks";
 import type { DeliveryUserOption } from "../types";
 import { createSaleFormSchema } from "../validations/sales.validations";
 
-export const CreateSalePage = () => {
+const CreateSaleContent = () => {
   const navigate = useNavigate();
   const canViewCash = useCan("cash.view");
   const { business, getBusiness, loading: businessLoading } = useBusinesses();
@@ -71,7 +74,9 @@ export const CreateSalePage = () => {
     error: cashError,
     refreshCurrentSession,
   } = useSaleCashSession();
+  const sales=useSales({ business, customers });
   const {
+    commercialMode,commercialBlockReason,unresolved,conflict,bundles,
     header,
     delivery,
     payments,
@@ -109,8 +114,10 @@ export const CreateSalePage = () => {
     submitSale,
     setValidationErrors,
     resetSaleState,
-  } = useSales({ business, customers });
+  } = sales;
 
+  const previousTier=useRef(pricing.effectivePricingType);
+  useEffect(()=>{if(previousTier.current!==pricing.effectivePricingType){previousTier.current=pricing.effectivePricingType;if(commercialMode)toast("Cambió la condición de precios. Se restablecieron los precios manuales; revisá la nueva cotización.");}},[pricing.effectivePricingType,commercialMode]);
   const activeDeposits = useMemo(() => {
     return deposits.filter((deposit) => deposit.isActive);
   }, [deposits]);
@@ -132,7 +139,10 @@ export const CreateSalePage = () => {
     return payments.some((payment) => Boolean(payment.idPaymentMethod));
   }, [payments]);
 
+  usePendingCommercialSale(unresolved||(commercialMode&&saving));
   const disabledReason = useMemo(() => {
+    if(commercialMode&&unresolved)return conflict?"Revisá el historial para resolver el conflicto de clave.":null;
+    if(commercialMode&&commercialBlockReason)return commercialBlockReason;
     if (isSaleCompleted) return "La venta ya fue registrada.";
     if (pricingRefreshFailed) return "Actualizá los datos de precios antes de continuar.";
     if (pricingBlockReason) return pricingBlockReason;
@@ -140,7 +150,7 @@ export const CreateSalePage = () => {
       return "Debes abrir una caja antes de registrar una venta.";
     }
     if (!header.idDeposit) return "Selecciona un depósito.";
-    if (cart.length === 0) return "Agrega al menos un producto.";
+    if (cart.length === 0&&(!commercialMode||!bundles.length)) return "Agrega al menos un producto o combo.";
     if (!hasSelectedPaymentMethod) return "Selecciona un método de pago.";
     if (!paymentTotals.isBalanced) {
       return "La suma de pagos debe coincidir con el total.";
@@ -148,6 +158,7 @@ export const CreateSalePage = () => {
 
     return null;
   }, [
+    commercialMode,commercialBlockReason,unresolved,conflict,bundles.length,
     cart.length,
     currentSession,
     hasSelectedPaymentMethod,
@@ -349,6 +360,7 @@ export const CreateSalePage = () => {
   };
 
   const handleBarcodeSubmit = useCallback(() => {
+    if (unresolved||saving||checkingCheckout)return;
     if (isSaleCompleted) {
       toast("La venta ya fue registrada. Inicia una nueva venta para continuar.", {
         id: "sale-completed-warning",
@@ -411,6 +423,7 @@ export const CreateSalePage = () => {
     toast.success(`${product.name} agregado al carrito`);
     setBarcodeSearch("");
   }, [
+    unresolved,saving,checkingCheckout,
     addToCart,
     barcodeSearch,
     cart,
@@ -423,6 +436,7 @@ export const CreateSalePage = () => {
   ]);
 
   const handleOpenProductSearch = useCallback(() => {
+    if (unresolved||saving||checkingCheckout)return;
     if (isSaleCompleted) {
       toast("La venta ya fue registrada. Inicia una nueva venta para continuar.", {
         id: "sale-completed-warning",
@@ -441,7 +455,7 @@ export const CreateSalePage = () => {
     }
 
     setIsProductModalOpen(true);
-  }, [currentSession, header.idDeposit, isSaleCompleted]);
+  }, [currentSession, header.idDeposit, isSaleCompleted,unresolved,saving,checkingCheckout]);
 
   const refreshPricingContext = useCallback(async () => {
     const results = await Promise.allSettled([getBusiness(), getCustomers(), header.idDeposit ? fetchProductsByDeposit(header.idDeposit) : Promise.resolve([])]);
@@ -454,6 +468,13 @@ export const CreateSalePage = () => {
   }, [getBusiness, getCustomers, header.idDeposit, fetchProductsByDeposit, acknowledgePricingRefresh]);
 
   const handleSubmit = useCallback(async () => {
+    if(commercialMode){
+      if(checkoutLockRef.current||isSaleCompleted)return;
+      checkoutLockRef.current=true;setCheckingCheckout(true);
+      try{const session=unresolved?currentSession:await refreshCurrentSession();if(!unresolved&&(!session||session.status!=="OPEN")){toast.error("Debes abrir una caja antes de registrar la venta.");return;}
+        const result=await submitSale(session?.idCashSession);if(!result.status){toast.error(result.message);if("refreshPricing" in result&&result.refreshPricing)await refreshPricingContext();}else {void getCustomers();}
+      }finally{checkoutLockRef.current=false;setCheckingCheckout(false);}return;
+    }
     if (isSaleCompleted) {
       toast("La venta ya fue registrada. Inicia una nueva venta para continuar.", {
         id: "sale-completed-warning",
@@ -538,6 +559,7 @@ export const CreateSalePage = () => {
       setCheckingCheckout(false);
     }
   }, [
+    commercialMode,unresolved,currentSession,
     cart,
     delivery,
     header.idCustomer,
@@ -561,9 +583,9 @@ export const CreateSalePage = () => {
     onFinalizeSale: () => {
       void handleSubmit();
     },
-    isCartEmpty: cart.length === 0,
+    isCartEmpty: cart.length === 0&&(!commercialMode||!bundles.length),
     isLoading: saving || checkingCheckout,
-    isBlocked: isOpenSuccessModal || isSaleCompleted,
+    isBlocked: isOpenSuccessModal || isSaleCompleted || unresolved,
   });
 
   return (
@@ -624,10 +646,12 @@ export const CreateSalePage = () => {
               </Card>
             )}
 
-            {(!business || pricingNeedsRefresh || pricingRefreshFailed) && <div role="alert" className="flex flex-wrap items-center gap-3 rounded-lg border border-amber-300 p-3 text-sm">
+            {(!business || pricingNeedsRefresh || pricingRefreshFailed || (commercialMode&&sales.commercial.error)) && <div role="alert" className="flex flex-wrap items-center gap-3 rounded-lg border border-amber-300 p-3 text-sm">
               <p>No se pudo validar la configuración de precios. Actualizá los datos antes de registrar la venta.</p>
               <Button type="button" variant="outline" disabled={businessLoading || customersLoading || loadingProducts || saving} onClick={() => { void refreshPricingContext(); }}>Actualizar datos de precios</Button>
             </div>}
+            <fieldset disabled={saving||checkingCheckout||unresolved} className="min-w-0 space-y-4">
+            <label className="flex items-center gap-2 rounded-lg border p-3 text-sm"><input id="commercial-pos-mode" type="checkbox" checked={commercialMode} onChange={e=>{if((cart.length||bundles.length)&&!window.confirm("Cambiar modalidad reiniciará el carrito y sus descuentos. Se conservarán cliente, pagos y entrega para revisión. ¿Continuar?"))return;sales.switchCommercialMode(e.target.checked);}}/>Usar combos y promociones</label>
             <SaleContextSection
               cashSession={currentSession}
               selectedCustomer={selectedCustomer}
@@ -665,7 +689,7 @@ export const CreateSalePage = () => {
                   onOpenProductSearch={handleOpenProductSearch}
                 />
 
-                <SaleCartSection
+                {commercialMode?<CommercialPOSPanel sales={sales} disabled={saving||checkingCheckout||unresolved||isSaleCompleted}/>:<SaleCartSection
                   pricingType={pricing.effectivePricingType} unitPriceDrafts={unitPriceDrafts}
                   disabled={saving || checkingCheckout || isSaleCompleted}
                   onUnitPriceChange={updateItemManualUnitPrice} onUnitPriceBlur={finishItemPriceEdit} onUnitPriceReset={resetItemManualUnitPrice}
@@ -678,7 +702,7 @@ export const CreateSalePage = () => {
                   onDiscountPercentChange={updateItemDiscountPercent}
                   onRemove={removeFromCart}
                   onGlobalDiscountPercentChange={setGlobalDiscountPercent}
-                />
+                />}
               </section>
 
               <section className="min-w-0 space-y-4">
@@ -725,6 +749,8 @@ export const CreateSalePage = () => {
               </section>
             </div>
 
+            </fieldset>
+            {unresolved&&<div role="alert" className="grid gap-3 rounded-lg border border-amber-500 p-4"><p>Resultado pendiente de resolución. No modifiques ni abandones esta venta. No hay recuperación después de cerrar la pestaña; la misma clave y cuerpo se conservan en memoria.</p><Button disabled={saving||checkingCheckout||conflict} onClick={()=>void handleSubmit()}>Reintentar exactamente la operación pendiente</Button><Button type="button" variant="outline" onClick={()=>window.open("/admin/sales","_blank","noopener,noreferrer")}>Revisar historial en otra pestaña</Button></div>}
             <SearchProductModal
               isOpen={isProductModalOpen}
               products={products}
@@ -756,3 +782,5 @@ export const CreateSalePage = () => {
     </>
   );
 };
+
+export const CreateSalePage=()=>{const user=useAuthStore(s=>s.user);return <CreateSaleContent key={`${user?.idBusiness}:${user?.idUser}:${user?.role}:${[...(user?.permissions??[])].sort().join(",")}`}/>;};

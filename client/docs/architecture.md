@@ -69,3 +69,7 @@ Instantes ISO con zona se presentan con helpers/businessDate y zona BUSINESS exp
 ## F2 comercial provisional
 
 Módulo [commercial](../src/views/businesses-app/module/commercial) provisional: Route/PermissionRoute → page/hook → Axios BUSINESS; CRUD F1 y preview por selección, sin POS nuevo. Formularios por apertura, estado local y cache acotado aislado por tenant/usuario/permisos, sin store persistente ni costos en tickets. Gate bloqueado limita alcance a borradores/UI; nuevas activaciones/publicaciones deshabilitadas. [Evidencia](../../docs/f2-commercial-pricing-frontend-validation.md).
+
+## F2 — Cierre de integración comercial
+
+Nueva Venta conserva useSales/contexto/pagos/entrega y agrega CommercialPOSPanel, useCommercialQuote y adaptadores de intención/demanda. Quote servidor es autoridad; CommercialAttempt congela body/key en memoria para retry sin recotizar y usePendingCommercialSale protege navegación/reset mientras se resuelve. No store ni dependencia nueva. Modo legacy/Orders sin cambio de endpoint. Detalle consulta metadata/costos separados con permisos y scope de sesión; agrupación verificada y fallback físicos compartidos por A4. Returns sigue por detalle físico y ticket backend sin agrupación nueva. Activación interna habilitada con confirmación y publicación nueva retenida hasta catálogo compatible. [Evidencia y decisiones](../../docs/f2-commercial-pricing-frontend-validation.md).

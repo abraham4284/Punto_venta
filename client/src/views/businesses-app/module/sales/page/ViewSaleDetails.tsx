@@ -1,3 +1,6 @@
+import { useAuthStore } from "../../auth/store/auth.store";
+import { useCommercialHistory } from "../hooks/useCommercialHistory";
+import { useCan } from "@/views/businesses-app/hooks/useCan";
 import { useEffect } from "react";
 import { ArrowLeft } from "lucide-react";
 import { useNavigate, useParams } from "react-router-dom";
@@ -10,7 +13,7 @@ import { SaleDetailsView } from "../components/details/SaleDetailsView";
 import { SalePrintDocument } from "../components/print/SalePrintDocument";
 import { useSaleDetails } from "../hooks";
 
-export const ViewSaleDetails = () => {
+const ViewSaleDetailsContent = () => {
   const { idSale } = useParams();
   const navigate = useNavigate();
   const {
@@ -24,6 +27,8 @@ export const ViewSaleDetails = () => {
     grossSubtotal,
     resetSaleDetails,
   } = useSaleDetails();
+  const canCosts=useCan("commercial.costs.view"),canView=useCan("sales.view");
+  const commercial=useCommercialHistory(sale?.idSale,canView,canCosts);
   const { business, getBusiness, resetBusiness } = useBusinesses();
   const { customerById, loadingById, getIdCustomers, resetIdCustomers } =
     useCustomers();
@@ -96,7 +101,8 @@ export const ViewSaleDetails = () => {
       <main className="min-h-screen bg-muted/30 p-3 md:p-6 print:bg-white print:p-0">
         <div className="no-print">
           <SaleDetailsView
-            sale={sale}
+            sale={{...sale,commercialDetails:commercial.details}}
+            commercialError={commercial.error} commercialCosts={commercial.costs} commercialCostError={commercial.costError}
             customer={customerById}
             customerLoading={loadingById}
             grossSubtotal={grossSubtotal}
@@ -112,7 +118,7 @@ export const ViewSaleDetails = () => {
 
         <div className="hidden print:block">
           <SalePrintDocument
-            sale={sale}
+            sale={{...sale,commercialDetails:commercial.details}}
             business={business}
             customer={customerById}
             grossSubtotal={grossSubtotal}
@@ -122,3 +128,5 @@ export const ViewSaleDetails = () => {
     </>
   );
 };
+
+export const ViewSaleDetails=()=>{const user=useAuthStore(s=>s.user);return <ViewSaleDetailsContent key={`${user?.idBusiness}:${user?.idUser}:${user?.role}:${[...(user?.permissions??[])].sort().join(",")}`}/>;};
