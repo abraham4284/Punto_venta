@@ -1,3 +1,5 @@
+import { CommercialHistorySummary } from "./CommercialHistorySummary";
+import type { CommercialCostLine } from "../../types/commercial";
 import { formatBusinessDate as formatDate } from "@/helpers/businessDate";
 import { formatDate as formatScheduledDate } from "@/helpers/formatDate";
 import { salePricingLabel } from "../../helpers/wholesale-pricing.helpers";
@@ -59,6 +61,7 @@ import type { SaleWithDetailsResponse } from "../../types";
 
 type SaleDetailsViewProps = {
   sale: SaleWithDetailsResponse;
+  commercialError?:string;commercialCosts?:CommercialCostLine[];commercialCostError?:string;
   customer: Customer | null;
   customerLoading: boolean;
   grossSubtotal: number;
@@ -119,7 +122,7 @@ const InfoItem = ({ label, value }: { label: string; value: ReactNode }) => {
 };
 
 export const SaleDetailsView = ({
-  sale,
+  sale,commercialError,commercialCosts,commercialCostError,
   customer,
   customerLoading,
   grossSubtotal,
@@ -129,6 +132,7 @@ export const SaleDetailsView = ({
   onCancel,
   onPaymentChanged,
 }: SaleDetailsViewProps) => {
+  const canCosts=useCan("commercial.costs.view");
   const canCancelSales = useCan("sales.cancel");
   const canViewReturns = useCan("sale_returns.view");
   const canCreateReturns = useCan("sale_returns.create");
@@ -216,6 +220,8 @@ export const SaleDetailsView = ({
           ) : null}
         </div>
       </header>
+      <CommercialHistorySummary sale={sale} error={commercialError} costs={commercialCosts} costError={commercialCostError} canCost={canCosts}/>
+
 
       {sale.status === "CANCELLED" ? (
         <Card className="border-destructive/20 bg-destructive/5">

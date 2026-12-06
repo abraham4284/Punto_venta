@@ -1,4 +1,10 @@
 # Estado vigente de Cajora
+
+## Cierre funcional F2 — 2026-12-06
+
+Sobre dev/2325737 limpio se completó Nueva Venta comercial opt-in con autoridad de quote, cobro/replay congelado, grupos históricos/costos protegidos, impresión y contexto de devolución; enabled interno confirmado y published nuevo retenido hasta F3. 515/515 tests frontend (100 comerciales), build/lint acotado, QA mock 18 escenarios responsive y smoke HTTP/MySQL test autorizado 3/3 aprobados; cleanup cero residuos/FKs activas. READY FOR QA, sin commit/push/deploy ni runtime backend/SQL/catálogo tocado. E2E navegador conectado a API y revisión operativa antes de master/producción pendientes. [Evidencias y límites](f2-commercial-pricing-frontend-validation.md).
+
+Las actualizaciones siguientes conservan el estado histórico anterior al cierre funcional; el CRUD provisional ya no representa el alcance vigente.
 ## Actualización operativa informada — 2026-12-06
 
 F2 al 2026-12-06 sobre dev/fa1e27e: CRUD/UI comercial provisional implementado según alcance acotado por el operador. Nuevas páginas Combos/Promociones, permisos/menú, formularios estrictos, UTC y preview/estimación sin venta. Gate F1 resuelto: **21/21 PASS** real en MySQL 8.0.33 loopback/test, cleanup sin residuos. Nueva Venta comercial, detalle histórico e impresión aún no integrados; F2 completa pendiente, ya no bloqueada por gate. Backend/SQL/catálogo externo intactos, salvo fixtures autorizados en DB test y cleanup. [Evidencia y alcance](f2-commercial-pricing-frontend-validation.md).

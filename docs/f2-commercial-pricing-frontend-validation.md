@@ -2,7 +2,9 @@
 
 Fecha: 2026-12-06. Rama `dev`, HEAD inicial `fa1e27e6fdf4788d54d6f70db861555b10a0163a`, checkout inicialmente limpio. No commit/push/merge, cambio de rama ni despliegue.
 
-## Estado vigente
+> Actualización vigente: cierre funcional F2 implementado; pruebas nuevas y smoke autorizado en la sección «Cierre funcional F2» al final. El registro siguiente conserva la entrega provisional anterior.
+
+## Estado histórico de la entrega provisional
 
 **GATE F1 PASS: 21/21 pruebas reales. CRUD/UI provisional implementado y validado con fixtures. F2 completa pendiente de implementación.**
 
@@ -80,3 +82,85 @@ feat(commercial-ui): add provisional bundles and promotions administration
 ```
 
 Referencias: [estado](project-state.md), [tareas](tasks.md), [contratos](contracts.md), [F1](f1-commercial-pricing-backend-validation.md), [contrato técnico](../server/docs/commercial-pricing.md).
+
+
+## Cierre funcional F2 — 2026-12-06
+
+### Estado y referencias
+
+**IMPLEMENTED / VALIDATED DB-FREE / QA NAVEGADOR MOCK PASS / SMOKE HTTP REAL PASS / READY FOR QA.** No se certifica producción ni se ejecutó promoción/despliegue. El alcance provisional anterior queda supersedido en funcionalidad, conservando sus pruebas e historia.
+
+Partida verificada limpia en `dev/2325737cc646a92f96d8dada82286ada798b2eb7`. Contexto remoto aportado: QA `38fdbbc337406657aee680ea0f8bdf46258b23d9`, árbol común `d652c8799afa20cadd0e84dc3b5e24cfe49400b2`, PR #202 dev→qa. MASTER F1 `67ba5cd5d72263868d0ca7de5ca2fe3d87f9355a`, árbol `72d86bb26960767d530769df3f33a555b0d11e00`; F2 provisional no promovida a master según operador. No se consultaron remotos ni se actualizaron ramas. El gate F1 **21/21 PASS** previo se conserva y no se repitió por rutina.
+
+### Comportamiento implementado
+
+- Nueva Venta conserva el endpoint `/sales` para legacy y agrega modalidad explícita **Usar combos y promociones**, dentro de la misma página. Cambiar con carrito exige confirmación de reinicio; cliente, caja, pagos y entrega se conservan para revisión. No existe fallback automático al legacy. Orders sigue pactado/legacy.
+- Productos por barcode/búsqueda existentes; selector privado de combos paginado, con búsqueda y `bundles.view`, sin previews de costo por fila. SELLER con sales.create puede vender productos AUTO/promocionados, pero necesita un grant personalizado view para listar combos. No se conceden permisos ni se usa catálogo público como fallback.
+- Identidad de productos y combos separada; producto y combo pueden compartir ID numérico. PRODUCT admite AUTO/MANUAL explícito y restablecer; un manual igual al maestro sigue siendo manual. Cambios de tier restablecen overrides y se notifican. BUNDLE admite solo AUTO, cantidad entera y composición cotizada del snapshot, sin cobrar componentes otra vez.
+- Mayorista reutiliza `getWholesalePricing` con demanda física expandida desde componentes/maestros del depósito; QUANTITY suma unidades reales, AMOUNT usa maestro wholesale antes de promociones/manual/envío. Si faltan datos de componentes se bloquea la estimación/contexto; quote/commit sigue siendo autoridad. Cliente persistente conserva su condición. Datos o errores WHOLESALE se pueden actualizar con el flujo de contexto existente.
+- `/sales/commercial-quote`: debounce, AbortController/secuencia, identidad por contexto/sesión y descarte de tardíos. Invalida de inmediato al editar; foco y fronteras conocidas del snapshot revalidan. Sin quote vigente/canCommit no hay cobro. Una futura promoción aún no informada por quote se detecta al volver al foco o en la revalidación obligatoria previa al cobro; no se inventa una frontera pública ni un TTL.
+- El operador acepta la cotización explícitamente. Antes de confirmar se recotiza; cambios de firma/precios/composición/stock requieren revisión nueva. Total comercial siempre desde quote e incluye envío una sola vez. Se reutilizan validadores y builders de caja, pagos, metadata de entrega/proveedor y observación; pagos múltiples o único implícito deben sumar el total exacto.
+- Decisión de descuentos: **global deshabilitado solamente en modo comercial**, para evitar distribuirlo sobre promociones o crear ciclos de recotización. BASE/MANUAL admiten descuento de línea monetario calculado desde su porcentaje; PROMOTION/BUNDLE quedan protegidos. Conflicto de descuento anterior conserva carrito y permite retirar descuento o elegir manual; no se elimina silenciosamente. Legacy conserva descuento global/línea.
+- Commit congela JSON completo, orden y UUID en `CommercialAttempt` antes del request. Mutex y latch de venta completada evitan segundo cobro. Red/5xx conserva body/key y bloquea mutaciones/reset/navegación; retry directo sin quote previo aunque cambie oferta o stock. 409 REQUOTE invalida y exige revisión; BELOW_COST exige consentimiento nuevo explícito; RETRY permite repetir el intento controladamente; conflicto de clave no cambia UUID ni se declara éxito. Historial se puede revisar en otra pestaña sin abandonar el intento.
+- Recuperación **en memoria de la pestaña**, sin persistir PII/costos. BrowserRouter/history y beforeunload se protegen mientras se procesa o hay resultado incierto. Cerrar forzosamente la pestaña o terminar/cambiar sesión pierde la recuperación automática: se advierte y debe resolverse en historial antes de iniciar otra operación; no se promete recuperación tras cierre ni entre dispositivos.
+- Detalle obtiene metadata y costo por endpoints separados; costos solo con sales.view + commercial.costs.view. Sesión/tenant/permisos limpian el alcance y lecturas tardías se descartan. Grupos por groupKey se verifican contra físicos/centavos/composición, con fallback físico y aviso si son inconsistentes. Nombre de combo desde snapshot, componentes desde detalles de la operación, sin consultar maestros actuales. NULL de costo es desconocido; utilidad original excluye envío y no representa neto posdevolución.
+- A4 agrupa combo una vez y conserva composición física, importes, fecha, subtotal y total; no imprime costos. Metadata no disponible → físicos correctos. Ticket de éxito conserva template físico backend, sin nueva consulta de costos ni privilegios; detalle solo se ofrece con sales.view. Popup helper permanece intacto.
+- Returns sigue por idSaleDetail/cantidad/neto/cap real y agrega indicación del combo de origen cuando está disponible; no existe entidad de devolución de combo ni recálculo por maestro. Anulación, caja y Orders backend no cambian.
+- Administración: enabled se puede cambiar explícitamente con confirmación, default false; published independiente conserva true existente o permite despublicar, pero bloquea false→true por guarda UX hasta F3. Habilitar no publica. Se retiraron textos provisionales y se explica el alcance operativo. Oferta inválida no muestra una ganancia promocional ficticia.
+
+### Validaciones finales ejecutadas
+
+Desde `client`, todas las suites `scripts/*.test.mjs`: **515/515 PASS**, de las cuales **100** corresponden a `commercial-pricing.test.mjs` (60 anteriores +40 de cierre). Cubren intenciones/payloads, identidad, demanda física, copia congelada/retry, errores seguros, centavos/grupos, composición inconsistente, costo desconocido/cero y permisos/render escapado, además de pricing/wholesale/manual/returns/print/fechas/stock vigentes. Sin DB/red en estas suites.
+
+```powershell
+npm run test:commercial-pricing
+$testFiles = @(rg --files scripts -g '*.test.mjs')
+node --test $testFiles
+npm run build
+npm run lint
+```
+
+Build TypeScript/Vite PASS. Avisos previos de chunk grande e imports dinámicos ineficaces permanecen. ESLint de archivos del diff PASS; global conserva **8 errores/2 advertencias ajenos**, mismos archivos documentados antes. `git diff --check`, revisión de estado/stat y enlaces/rutas aplicables forman parte del cierre. No se marca lint global aprobado.
+
+QA Chrome headless con páginas/componentes reales y Axios BUSINESS simulado: **18 escenarios PASS**, sin excepciones JS. 320/390/768/1366 px sin overflow; checkout mixto A×2+B por49, dos combos y suelto20 =118, mismo ID de producto/bundle; timeout poscommit/replay idéntico con precio/stock cambiados; SELLER sin selector ni costos; promo mayorista 14000→13000, manual coma y reset AUTO; quote tardío descartado; recotización previa con revisión; insuficiencia; consentimiento bajo costo; pagos10+10, checkout con latencia; entrega5,50 incluida una vez; activación interna enabled=true/published=false con confirmación; barcode/F9 legacy; cambio tenant; conflicto de key bloquea nuevo intento/navegación. Medio de impresión emulado: dos filas comerciales por118 y sin costo; no prueba física A4/térmico ni PDF paginado ni Safari/Firefox. Capturas inspeccionadas de mobile, histórico, impresión y confirmación. F8 global de consulta de precios no se reimplementa ni se valida aquí fuera del layout completo.
+
+Artefactos fuera del repo bajo `C:/Users/Abrah/.codex/visualizations/2026/10/31/01a18f43-9087-77d1-84c1-f46376335b8d/f2-commercial-close/`: `qa.json`, `qa.mjs`, harness HTML/JSX, `mixed-pos-{320,390,768,1366}.png`, `commercial-history.png`, `commercial-print.png`, `administrative-activation-confirmation.png`, `seller-promotion.png`, `insufficient-dark.png`, `idempotency-conflict-guard.png`. Harness temporal retirado del repo; procesos propios detenidos. QA mock no se presenta como E2E contra API real.
+
+### Smoke HTTP real autorizado de F2
+
+El operador autorizó expresamente un nuevo smoke solo en **127.0.0.1:3306 / punto_venta_integration_test / NODE_ENV=test**, sin DDL/reset. No se reutilizó por inferencia la autorización del gate F1 ni se usó DB de desarrollo. Perfil local solo en memoria, sin modificación de archivos de entorno ni publicación de secretos.
+
+Se preparó suite/config fuera del repo (`f2-smoke.test.ts`, `vitest.f2-smoke.config.ts` en el directorio de artefactos). Importa helpers reales del cliente de intención, intento congelado y agrupación/costo histórico; usa la aplicación Express real con Supertest, auth BUSINESS/cookies y MySQL real. Hereda el preflight F1 de sesión UTC/driverZ, SQL y plan activo; fixtures UUID y cleanup acotado con FKs activas.
+
+Comando desde server, con destino test inyectado al proceso:
+
+```text
+node node_modules/vitest/vitest.mjs run --config <directorio-de-artefactos>/vitest.f2-smoke.config.ts
+```
+
+**3/3 PASS**, 1 archivo, 4,47 s:
+
+1. Combo habilitado/privado, carrito mixto118 construido con helpers client, commit, agrupación2 grupos/costo70/ganancia48; replay original tras archivar definición y cambiar stock, una sola Sale por key.
+2. Ticket físico HTTP, devolución de componente por neto realmente asignado/restock y veto a anular tras devolución.
+3. ADMIN con lectura histórica y costo403 por defecto.
+
+Postflight independiente: MySQL **8.0.33**, DB exacta, `fixtureTenants=0`, `fixtureUsers=0`, `foreign_key_checks=1`. Logs `f2-http-smoke.log`, `f2-smoke-postflight.json`. Sin cambios en runtime server/SQL, sin DDL/reset, sin campañas/ventas de demostración en producción. Esta prueba HTTP no es navegador autenticado contra API: se acredita aparte de QA mock y del gate21 previo. La suite usa config de artefactos TS y Vite informa un aviso de carga ESM futura; no afectó ejecución ni se cambió herramienta global.
+
+### Promoción, límites y handoff
+
+Listo para revisión final de QA en `dev→qa`; no master/producción automático. Antes de promover: probar desde navegador conectado al entorno aislado la venta comercial, impresión, stock, devolución y replay con sesión real; esa combinación UI+API **no se ejecutó** en esta entrega. Verificar también permisos operativos elegidos y revisión de diff. Mantener campañas web despublicadas; uso interno solo tras aprobación operativa de QA.
+
+Rollback: desplegar frontend previo y mantener campañas deshabilitadas/no publicadas durante coordinación; conservar tablas, ventas y snapshots F1. No SQL nuevo, borrado de historia ni restauración de importes. No hubo commit/push/deploy.
+
+Handoff F3: conservar price/priceSale/priceWholesale maestros con promotions.retail/wholesale, asOf/nextPriceChangeAt/endsAt/showCountdown, bundles/slug, disponibilidad por depósitos completos y no-store/revalidación WhatsApp. No modificar catálogo externo, publicar campañas, crear Orders públicos/pagos/reservas ni implementar F3 aquí. Restricciones conocidas: SELLER sin bundles.view, preview servidor solo persistido, Orders legacy, global comercial no disponible y recuperación incierta limitada a la pestaña. Deuda SQL Commercial no bloqueante permanece sin conversión/migración.
+
+Commit sugerido (solo texto):
+
+```text
+feat(commercial-ui): complete commercial POS, history and administrative activation
+
+Integrate server quotes and idempotent commercial checkout in Nueva Venta.
+Render immutable commercial groups, protected historical costs and print/returns context.
+Allow explicit internal activation while retaining web publication until F3.
+Validate isolated tests, responsive fixture QA and authorized HTTP/MySQL smoke.
+```

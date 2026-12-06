@@ -4,7 +4,7 @@ import { BUSINESS_TIME_ZONE,businessLocalInputToIso,formatCivilDate } from "@/he
 import { parseMoneyDecimal } from "../../products/helpers/product-pricing.helper";
 import type { CommercialDefinition,CommercialFailure,CommercialKind,CommercialState,DefinitionDraft,DefinitionInput,ProductOption } from "../types";
 // This provisional delivery intentionally has no commercial POS/activation path.
-export const COMMERCIAL_CRUD_ONLY = true;
+
 export const stateLabels:Record<CommercialState,string>={DISABLED:"Deshabilitada",SCHEDULED:"Programada",ACTIVE:"Vigente",EXPIRED:"Vencida"};
 export const modeLabels:Record<string,string>={AUTO_RETAIL:"Suma minorista",AUTO_WHOLESALE:"Suma mayorista",FIXED_PRICE:"Precio fijo",PERCENTAGE:"Porcentaje"};
 export const definitionId = (d:CommercialDefinition) => "idBundle" in d?d.idBundle:d.idPromotion;
@@ -51,7 +51,8 @@ export const estimateDefinition = (kind:CommercialKind,d:DefinitionDraft,product
   const p=products.get(Number(d.idProduct));if(p){retail=new Decimal(p.retail);wholesale=p.wholesale==null?null:new Decimal(p.wholesale);if(canCost&&p.cost!=null)cost=new Decimal(p.cost);const base=d.tier==="RETAIL"?retail:wholesale,value=parseMoneyDecimal(d.value);if(base?.gt(0)&&value?.gt(0))effective=d.mode==="PERCENTAGE"&&value.lt(100)?base.mul(new Decimal(100).minus(value)).div(100).toDecimalPlaces(2,Decimal.ROUND_HALF_UP):d.mode==="FIXED_PRICE"?value:null;}
  }
  const n=(v:Decimal|null)=>v?.isFinite()?v.toDecimalPlaces(2,Decimal.ROUND_HALF_UP).toNumber()??null:null;
- const profit=effective?.gt(0)&&cost!=null?effective.minus(cost):null;
+ const invalidOffer=kind==="product-promotions"&&effective!=null&&(!(d.tier==="RETAIL"?retail:wholesale)||effective.lte(0)||effective.gte((d.tier==="RETAIL"?retail:wholesale)!));
+ const profit=!invalidOffer&&effective?.gt(0)&&cost!=null?effective.minus(cost):null;
  const base=kind==="product-promotions"?(d.tier==="RETAIL"?retail:wholesale):null;
  return {retail:n(retail),wholesale:n(wholesale),effective:n(effective),capacity,cost:canCost?n(cost):null,profit:canCost?n(profit):null,margin:canCost&&profit&&effective?.gt(0)?n(profit.div(effective).mul(100)):null,markup:canCost&&profit&&cost?.gt(0)?n(profit.div(cost).mul(100)):null,discountPercentage:base?.gt(0)&&effective?.gt(0)&&effective.lt(base)?n(base.minus(effective).div(base).mul(100)):null,invalidOffer:kind==="product-promotions"&&effective!=null&&(!base||effective.lte(0)||effective.gte(base)),belowCost:canCost&&profit!=null&&profit.lt(0)};
 };

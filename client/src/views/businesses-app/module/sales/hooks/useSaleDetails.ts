@@ -1,17 +1,19 @@
 import { saleCancellationError } from "../helpers/sale-cancellation.helpers";
-import { useCallback, useMemo, useState } from "react";
+import { useCallback, useMemo, useRef, useState } from "react";
 import type { AxiosError } from "axios";
 import { cancelSale, getSaleByIdRequest } from "../api/sales.api";
 import type { ApiErrorResponse, SaleWithDetailsResponse } from "../types";
 import { Decimal } from "decimal.js";
 
 export const useSaleDetails = () => {
+  const requestSequence=useRef(0);
   const [sale, setSale] = useState<SaleWithDetailsResponse | null>(null);
   const [loading, setLoading] = useState(false);
   const [canceling, setCanceling] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
   const getSale = useCallback(async (idSale: string) => {
+    const seq=++requestSequence.current;
     try {
       const saleId = Number(idSale);
 
@@ -25,24 +27,29 @@ export const useSaleDetails = () => {
 
       const response = await getSaleByIdRequest(saleId);
 
+      if(seq!==requestSequence.current)return;
       setSale(response.data.data);
     } catch (error) {
+      if(seq!==requestSequence.current)return;
       const axiosError = error as AxiosError<ApiErrorResponse>;
       setError(
         axiosError.response?.data?.message || "No se pudo cargar la venta",
       );
     } finally {
-      setLoading(false);
+      if(seq===requestSequence.current)setLoading(false);
     }
   }, []);
 
   const refreshSale = useCallback(async (idSale: number) => {
+    const seq=++requestSequence.current;
     try {
       setError(null);
 
       const response = await getSaleByIdRequest(idSale);
+      if(seq!==requestSequence.current)return;
       setSale(response.data.data);
     } catch (error) {
+      if(seq!==requestSequence.current)return;
       const axiosError = error as AxiosError<ApiErrorResponse>;
       setError(
         axiosError.response?.data?.message || "No se pudo actualizar la venta",
@@ -64,6 +71,7 @@ export const useSaleDetails = () => {
   }, [sale]);
 
   const resetSaleDetails = useCallback(() => {
+    requestSequence.current++;
     setSale(null);
     setLoading(false);
     setCanceling(false);
@@ -78,7 +86,7 @@ export const useSaleDetails = () => {
       await cancelSale(idSale);
 
       setSale((currentSale) => {
-        if (!currentSale) return currentSale;
+        if (!currentSale||currentSale.idSale!==idSale) return currentSale;
 
         return {
           ...currentSale,

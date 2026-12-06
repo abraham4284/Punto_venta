@@ -1,6 +1,6 @@
 # Roadmap operativo
 
-- [ ] F2 comercial — CRUD/UI administrativo provisional implementado; tipos, navegación, formularios, previews autorizados y tests aislados. Gate F1 21/21 aprobado; Nueva Venta comercial/detalle/impresión aún pendientes. Operador había limitado trabajo a CRUD/UI y luego pidió resolver el gate; la entrega completa F2 no está cerrada. [Evidencias](f2-commercial-pricing-frontend-validation.md).
+- [x] F2 comercial — cierre funcional implementado y READY FOR QA: POS opt-in/quote/commit idempotente, histórico/costos/impresión, contexto de devolución y activación interna separada de publicación web. 515 pruebas frontend, QA mock 18 escenarios y smoke HTTP/MySQL autorizado 3/3 aprobados. Sin rollout; revisión final UI+API en QA pendiente antes de master. [Evidencias](f2-commercial-pricing-frontend-validation.md).
 - [ ] Deuda no bloqueante: evaluar estandarización SQL del módulo Commercial (duplicación, planes/índices/locks/permisos/round-trips), preservando resolver Decimal y Sales. No convertir queries a procedures ni crear migración en F2.
 
 

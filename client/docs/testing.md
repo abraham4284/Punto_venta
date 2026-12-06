@@ -52,3 +52,7 @@ UTC: `node --test scripts/business-date.test.mjs`; matriz de proceso y QA navega
 ## F2 comercial provisional
 
 `npm run test:commercial-pricing` agrega pruebas persistentes node:test con TypeScript/React SSR existentes y Axios stub, sin DB/red. Helpers de payload/dinero/fechas, permisos de costo, capacidad local y componentes reales de ventana/preview. QA browser solo con fixtures; no prueba F1 real. [Comandos/resultados/bloqueo](../../docs/f2-commercial-pricing-frontend-validation.md).
+
+## F2 — Validación del cierre funcional
+
+Suite comercial ampliada: 100 pruebas persistentes; todas las suites `scripts/*.test.mjs`: 515/515 PASS. Build/lint acotado aprobados; lint global conserva 8 errores/2 advertencias ajenos. QA Chrome con páginas reales y Axios simulado: 18 escenarios a 320/390/768/1366 px, incluyendo checkout/replay incierto, cotización tardía, pagos/envío, histórico/medio print, legacy F9, tenant y activación interna. Smoke HTTP/MySQL nuevo expresamente autorizado: 3/3 en DB test loopback, helpers client/aplicación real, preflight y cleanup cero residuos. No es navegador conectado a API ni certificación productiva. [Comandos, artefactos y límites](../../docs/f2-commercial-pricing-frontend-validation.md).
