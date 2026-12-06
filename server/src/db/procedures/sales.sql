@@ -43,6 +43,9 @@ BEGIN
   LIMIT 1;
 
   IF v_idSale IS NOT NULL THEN
+    IF EXISTS (SELECT 1 FROM commercial_sale_requests WHERE idBusiness=p_idBusiness AND idSale=v_idSale) THEN
+      SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT='IDEMPOTENCY_KEY_CONFLICT';
+    END IF;
     IF NOT (v_existingOrder <=> p_idOrder) THEN
       SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'IDEMPOTENCY_KEY_CONFLICT';
     END IF;
@@ -187,6 +190,8 @@ CREATE PROCEDURE sp_create_sale_detail_and_discount_stock(
   IN p_total DECIMAL(18,2)
 )
 BEGIN
+  DECLARE v_detail_id INT;
+  DECLARE v_unit_cost DECIMAL(18,2);
   DECLARE v_current_quantity DECIMAL(18,2);
   DECLARE v_unit_type VARCHAR(20) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;
   DECLARE v_sale_number VARCHAR(50) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;
@@ -218,6 +223,12 @@ BEGIN
   ) THEN
     SIGNAL SQLSTATE '45000'
       SET MESSAGE_TEXT = 'El producto indicado no existe o esta inactivo';
+  END IF;
+
+  SELECT price_cost INTO v_unit_cost FROM products
+  WHERE idBusiness=p_idBusiness AND idProduct=p_idProduct AND is_active=1 FOR UPDATE;
+  IF v_unit_cost IS NULL THEN
+    SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'El producto indicado no existe o esta inactivo';
   END IF;
 
   SELECT s.quantity, p.unit_type
@@ -254,7 +265,8 @@ BEGIN
     quantity,
     unit_price,
     discount_amount,
-    subtotal
+    subtotal,
+    unit_cost_snapshot
   )
   VALUES (
     p_idBusiness,
@@ -263,8 +275,10 @@ BEGIN
     p_quantity,
     p_unit_price,
     p_discount,
-    p_total
+    p_total,
+    v_unit_cost
   );
+  SET v_detail_id = LAST_INSERT_ID();
 
   UPDATE stock
   SET
@@ -301,7 +315,7 @@ BEGIN
     NOW()
   );
 
-  SELECT p_idSale AS idSale;
+  SELECT p_idSale AS idSale, v_detail_id AS idSaleDetail;
 END$$
 
 DELIMITER ;

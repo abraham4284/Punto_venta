@@ -496,6 +496,7 @@ CREATE TABLE IF NOT EXISTS `sale_details` (
   `idBusiness` int NOT NULL,
   `idSale` int NOT NULL,
   `idProduct` int NOT NULL,
+  `unit_cost_snapshot` decimal(18,2) DEFAULT NULL,
   `quantity` decimal(18,2) NOT NULL,
   `unit_price` decimal(18,2) NOT NULL,
   `discount_amount` decimal(18,2) NOT NULL DEFAULT '0.00',
@@ -693,4 +694,78 @@ CREATE TABLE IF NOT EXISTS sale_refunds (
   amount DECIMAL(18,2) NOT NULL, idCashSession BIGINT NULL, idCashMovement BIGINT NULL,
   reference VARCHAR(150) NULL, observation VARCHAR(500) NULL,
   created_by_user_id INT NOT NULL, created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+-- F1 commercial definitions: no separate stock or economic revenue rows.
+CREATE TABLE IF NOT EXISTS product_bundles (
+  idBundle INT NOT NULL AUTO_INCREMENT,
+  idBusiness INT NOT NULL,
+  name VARCHAR(160) NOT NULL,
+  slug VARCHAR(160) NOT NULL,
+  description VARCHAR(2000) NULL,
+  image_url VARCHAR(2048) NULL,
+  mode VARCHAR(20) NOT NULL,
+  fixed_price DECIMAL(18,2) NULL,
+  enabled TINYINT NOT NULL DEFAULT 0,
+  published TINYINT NOT NULL DEFAULT 0,
+  starts_at DATETIME NULL,
+  ends_at DATETIME NULL,
+  show_countdown TINYINT NOT NULL DEFAULT 0,
+  revision INT NOT NULL DEFAULT 1,
+  created_by_user_id INT NOT NULL,
+  updated_by_user_id INT NOT NULL,
+  created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  updated_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+  PRIMARY KEY (idBundle),
+  UNIQUE KEY uq_bundle_business_id (idBusiness,idBundle),
+  UNIQUE KEY uq_bundle_slug (idBusiness,slug),
+  KEY ix_bundle_public (idBusiness,enabled,published,starts_at,ends_at,idBundle)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+CREATE TABLE IF NOT EXISTS product_bundle_items (
+  idBusiness INT NOT NULL,
+  idBundle INT NOT NULL,
+  idProduct INT NOT NULL,
+  quantity INT NOT NULL,
+  PRIMARY KEY (idBusiness,idBundle,idProduct),
+  KEY ix_bundle_product (idBusiness,idProduct)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+CREATE TABLE IF NOT EXISTS product_promotions (
+  idPromotion INT NOT NULL AUTO_INCREMENT,
+  idBusiness INT NOT NULL,
+  idProduct INT NOT NULL,
+  tier VARCHAR(20) NOT NULL,
+  mode VARCHAR(20) NOT NULL,
+  value DECIMAL(18,2) NOT NULL,
+  enabled TINYINT NOT NULL DEFAULT 0,
+  published TINYINT NOT NULL DEFAULT 0,
+  starts_at DATETIME NULL,
+  ends_at DATETIME NULL,
+  show_countdown TINYINT NOT NULL DEFAULT 0,
+  revision INT NOT NULL DEFAULT 1,
+  created_by_user_id INT NOT NULL,
+  updated_by_user_id INT NOT NULL,
+  created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  updated_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+  PRIMARY KEY (idPromotion),
+  UNIQUE KEY uq_promotion_business_id (idBusiness,idPromotion),
+  KEY ix_promotion_product_window (idBusiness,idProduct,tier,enabled,starts_at,ends_at)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+CREATE TABLE IF NOT EXISTS commercial_sale_requests (
+  idBusiness INT NOT NULL,
+  idempotency_key VARCHAR(64) NOT NULL,
+  fingerprint CHAR(64) NOT NULL,
+  idSale INT NULL,
+  created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  PRIMARY KEY (idBusiness,idempotency_key),
+  UNIQUE KEY uq_commercial_sale (idBusiness,idSale)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+CREATE TABLE IF NOT EXISTS sale_commercial_lines (
+  idBusiness INT NOT NULL,
+  idSaleDetail INT NOT NULL,
+  price_origin VARCHAR(20) NOT NULL,
+  base_unit_price DECIMAL(18,2) NOT NULL,
+  promotion_snapshot JSON NULL,
+  bundle_snapshot JSON NULL,
+  group_key VARCHAR(80) NULL,
+  PRIMARY KEY (idBusiness,idSaleDetail)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;

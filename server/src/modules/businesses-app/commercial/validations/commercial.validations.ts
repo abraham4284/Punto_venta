@@ -1,0 +1,52 @@
+import { z } from "zod";
+import { scheduledInstant } from "@/helpers/business-time.helper.js";
+import { createSaleSchema } from "../../sales/validations/sales.validations.js";
+export const idSchema = z.number().int().positive().max(2147483647);
+const cash = z.number().finite().min(0).max(9000000000000).multipleOf(0.01);
+const instant = z.string().regex(/(Z|[+-]\d{2}:\d{2})$/).transform(function parse(value, ctx) {
+    try {
+        const d = scheduledInstant(value);
+        d.setUTCMilliseconds(0);
+        return d.toISOString();
+    }
+    catch {
+        ctx.addIssue({ code: "custom", message: "UTC_ISO_REQUIRED" });
+        return z.NEVER;
+    }
+}).nullable().default(null);
+const window = { enabled: z.boolean().default(false), published: z.boolean().default(false), startsAt: instant, endsAt: instant, showCountdown: z.boolean().default(false), confirmBelowCost: z.boolean().default(false) };
+function validateWindow(data: {
+    startsAt: string | null;
+    endsAt: string | null;
+    showCountdown: boolean;
+}, ctx: z.RefinementCtx) {
+    if (data.startsAt && data.endsAt && data.endsAt <= data.startsAt)
+        ctx.addIssue({ code: "custom", path: ["endsAt"], message: "INVALID_WINDOW" });
+    if (data.showCountdown && !data.endsAt)
+        ctx.addIssue({ code: "custom", path: ["showCountdown"], message: "COUNTDOWN_REQUIRES_END" });
+}
+export const promotionSchema = z.object({ ...window, idProduct: idSchema, tier: z.enum(["RETAIL", "WHOLESALE"]), mode: z.enum(["FIXED_PRICE", "PERCENTAGE"]), value: cash.positive() }).strict().superRefine(function validate(data, ctx) {
+    validateWindow(data, ctx);
+    if (data.mode === "PERCENTAGE" && data.value >= 100)
+        ctx.addIssue({ code: "custom", path: ["value"], message: "INVALID_PERCENTAGE" });
+});
+export const bundleSchema = z.object({ ...window, name: z.string().trim().min(2).max(160), slug: z.string().min(1).max(160).regex(/^[a-z0-9]+(?:-[a-z0-9]+)*$/), description: z.string().trim().max(2000).nullable().default(null), imageUrl: z.url().max(2048).refine(function protocol(v) { return /^https?:\/\//.test(v); }).nullable().default(null), mode: z.enum(["AUTO_RETAIL", "AUTO_WHOLESALE", "FIXED_PRICE"]), fixedPrice: cash.positive().nullable().default(null), components: z.array(z.object({ idProduct: idSchema, quantity: z.number().int().positive().max(1000000) }).strict()).min(1).max(30) }).strict().superRefine(function validate(data, ctx) {
+    validateWindow(data, ctx);
+    if ((data.mode === "FIXED_PRICE") !== (data.fixedPrice != null))
+        ctx.addIssue({ code: "custom", path: ["fixedPrice"], message: "INVALID_BUNDLE_PRICE" });
+    if (new Set(data.components.map(function id(c) { return c.idProduct; })).size !== data.components.length)
+        ctx.addIssue({ code: "custom", path: ["components"], message: "DUPLICATE_COMPONENT" });
+});
+export const listSchema = z.object({ page: z.coerce.number().int().min(1).max(100000).default(1), limit: z.coerce.number().int().min(1).max(100).default(20), search: z.string().trim().max(150).default("") }).strict();
+export const previewSchema = z.object({ idDeposit: z.coerce.number().int().positive(), pricingType: z.enum(["RETAIL", "WHOLESALE"]).default("RETAIL") }).strict();
+export const intentSchema = z.object({ kind: z.enum(["PRODUCT", "BUNDLE"]), id: idSchema, quantity: z.number().positive().max(1000000).multipleOf(0.01), mode: z.enum(["AUTO", "MANUAL"]).default("AUTO"), manualUnitPrice: cash.positive().optional(), discount: cash.default(0) }).strict().superRefine(function validate(data, ctx) {
+    if ((data.mode === "MANUAL") !== (data.manualUnitPrice != null) || data.kind === "BUNDLE" && (data.mode !== "AUTO" || data.discount > 0 || !Number.isInteger(data.quantity)))
+        ctx.addIssue({ code: "custom", message: "INVALID_PRICE_INTENT" });
+});
+const quoteShape = { idDeposit: idSchema, idCustomer: idSchema.nullable().default(null), pricingType: z.enum(["RETAIL", "WHOLESALE"]).default("RETAIL"), items: z.array(intentSchema).min(1).max(100), deliveryFee: cash.default(0) };
+export const quoteSchema = z.object(quoteShape).strict();
+export const commitSchema = z.object({ ...quoteShape, idCashSession: createSaleSchema.shape.idCashSession, expectedSignature: z.string().regex(/^[a-f0-9]{64}$/), expectedTotal: cash, acceptBelowCost: z.boolean().default(false), payments: createSaleSchema.shape.payments, delivery: createSaleSchema.shape.delivery, observation: createSaleSchema.shape.observation }).strict();
+export type QuoteInput = z.infer<typeof quoteSchema>;
+export type CommitInput = z.infer<typeof commitSchema>;
+export type PromotionInput = z.infer<typeof promotionSchema>;
+export type BundleInput = z.infer<typeof bundleSchema>;

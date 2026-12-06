@@ -36,3 +36,7 @@ F8 incorpora [sale-returns](../src/modules/businesses-app/sale-returns/index.ts)
 ## Convención temporal UTC (2026-12-06)
 
 Instantes DATETIME son UTC: driver Z y barrera esperada de sesión en cada adquisición. Usar helpers de business-time para rangos IANA y SQL UTC; no reinterpretar SQL como local. SaaS conserva UTC. [Contrato y rollout](../../docs/utc-normalization-validation.md).
+
+## F1 comercial backend (2026-12-06)
+
+F1 agrega [commercial](../src/modules/businesses-app/commercial) en BUSINESS después de controles operativos y antes de Sales, con CRUD/preview/resolver/quote/commit. Storefront reutiliza resolución pura y batch aditivos; no cambia maestros ni Orders. [Contrato/handoff](commercial-pricing.md).

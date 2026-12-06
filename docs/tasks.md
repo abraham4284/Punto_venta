@@ -1,10 +1,15 @@
 # Roadmap operativo
 
+- [x] F1 comercial backend — combos/promociones, resolver Decimal, quote/commit opt-in, costo histórico de nuevas ventas y contratos públicos aditivos implementados; pruebas aisladas/build/baseline y documentación. [Evidencia F1 comercial](f1-commercial-pricing-backend-validation.md).
+- [ ] F1 comercial — aplicar 010 + sales.sql y desplegar en QA autorizado, ejecutar gate HTTP/MySQL/EXPLAIN y smoke con frontend legacy; sin activación de campañas antes de F2/F3 compatibles. SQL/rollout nuevos pendientes, real gate PREPARED / NOT RUN. No recomendar master todavía.
+
+
 - [x] Normalización UTC integral — código, auditoría, regresiones DB-free, builds/lint y QA navegador multi-zona implementados. Sin cambios de históricos, SQL ejecutado ni despliegue. [Evidencia y matriz](utc-normalization-validation.md).
-- [ ] UTC — verificar semántica histórica/escritores y sesión Express por ambiente; autorizar aplicación coordinada de seis SQL y código; ejecutar gate HTTP/MySQL/EXPLAIN y smoke antes de recomendar producción. Gate PREPARED / NOT RUN.
+- [x] UTC y precio manual — DEPLOYED / DB SYNCHRONIZED Local, Test/QA y Producción según operador al 2026-12-06, con smoke manual satisfactorio reportado; no medición independiente de DB.
+- [ ] UTC — gate HTTP/MySQL/EXPLAIN, sesión Express efectiva, contraste histórico y fronteras reales NO ACREDITADOS; pendientes separados de rollout confirmado.
 
 - [x] Precio manual RETAIL/WHOLESALE por producto — override temporal, referencia del tipo aplicado y Restablecer; conservado en cantidad/descuentos/refresh, descartado al cambiar pricingType en ambos sentidos. Backend admite precio cobrado distinto de catálogo y conserva elegibilidad AMOUNT/QUANTITY. 340 tests backend DB-free, 156 frontend, builds/typecheck/lint acotado y QA responsive con API simulada aprobados. [Evidencias](sale-retail-price-override-validation.md).
-- [ ] Precio manual RETAIL/WHOLESALE — desplegar backend compatible y frontend y ejecutar smoke autenticado con API real para corroborar histórico/ticket/devolución; sin SQL que aplicar.
+- [ ] Precio manual — smoke de histórico/ticket/devolución con evidencia HTTP/DB independiente pendiente; despliegue y pruebas manuales confirmados por operador el 2026-12-06.
 
 - [x] Etiquetas grandes con foto — DTO aditivo imageUrl, A4 2 × 5 de 95,5 × 54 mm, foto de 28 mm activa por defecto, precarga/decode y fallback con timeout. Tests DB-free, builds, lint acotado y QA PDF con fixtures aprobados. [Evidencias](product-price-labels-validation.md).
 - [ ] Etiquetas con foto — desplegar backend/frontend y ejecutar smoke con imágenes reales e impresión física a escala 100%; sin SQL que aplicar.

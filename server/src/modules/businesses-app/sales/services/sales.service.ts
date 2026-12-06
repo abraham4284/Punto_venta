@@ -131,6 +131,7 @@ async function getSaleByIdempotencyKeyService(
        FROM sales
       WHERE idBusiness = ?
         AND idempotency_key = ?
+        AND NOT EXISTS (SELECT 1 FROM commercial_sale_requests r WHERE r.idBusiness=sales.idBusiness AND r.idSale=sales.idSale)
       LIMIT 1`,
     [idBusiness, idempotencyKey],
   );
@@ -155,7 +156,7 @@ async function callCreateSaleDetailProcedure(
   idSale: number,
 ): Promise<void> {
   for (const item of getSortedSaleItems(data)) {
-    await connection.query<RowDataPacket[]>(
+    const [rows] = await connection.query<RowDataPacket[]>(
       "CALL sp_create_sale_detail_and_discount_stock(?, ?, ?, ?, ?, ?, ?, ?, ?)",
       [
         data.idBusiness,
@@ -169,12 +170,20 @@ async function callCreateSaleDetailProcedure(
         item.total,
       ],
     );
+
+    if (item.commercialSnapshot) {
+      const result = rows as unknown as { idSaleDetail?: number }[][];
+      const detailId = result[0]?.[0]?.idSaleDetail;
+      if (!detailId) throw new Error("COMMERCIAL_DETAIL_ID_REQUIRED");
+      const snapshot = item.commercialSnapshot;
+      await connection.query("INSERT INTO sale_commercial_lines (idBusiness,idSaleDetail,price_origin,base_unit_price,promotion_snapshot,bundle_snapshot,group_key) VALUES (?,?,?,?,?,?,?)",
+        [data.idBusiness,detailId,snapshot.origin,snapshot.baseUnitPrice,snapshot.promotion?JSON.stringify(snapshot.promotion):null,snapshot.bundle?JSON.stringify(snapshot.bundle):null,snapshot.bundle?.groupKey??null]);
+    }
   }
 }
 
 /** Caller owns begin/commit/rollback/release. All economic writes share its connection. */
-export async function createSaleWithinTransaction(connection: PoolConnection, data: CreateSalePayload): Promise<SaleIdDbRow> {
-  const now = operationNow();
+export async function createSaleWithinTransaction(connection: PoolConnection, data: CreateSalePayload, now = operationNow()): Promise<SaleIdDbRow> {
   let created: SaleIdDbRow;
   try {
     created = await callCreateSaleProcedure(connection, { ...data, saleNumber: generateSaleNumber(now), recordedAtUtc: sqlUtc(now) });
