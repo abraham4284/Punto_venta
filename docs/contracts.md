@@ -274,7 +274,7 @@ Público conserva price/priceSale/priceWholesale y añade promotions.retail/whol
 
 ## F2 comercial — Administración, POS e históricos
 
-Client consume F1 sin API nueva: CRUD/PUT completo/archivo lógico y preview autorizado; `/admin/bundles` y `/admin/product-promotions` con view/manage. Habilitación interna explícita con confirmación, default false; publicación web independiente retenida para false→true hasta F3, despublicación permitida. No se cambian flags reales automáticamente ni precios maestros.
+Client consume F1 sin API nueva: CRUD/PUT completo/archivo lógico y preview autorizado; `/admin/bundles` y `/admin/product-promotions` con view/manage. Desde F2.1, habilitación interna y publicación web editables independientemente en ambos sentidos con manage y confirmación explícita incluso en alta; defaults false. Publicar no habilita, y visibilidad efectiva depende de enabled, vigencia, elegibilidad y catálogo conectado compatible. La guarda UX anterior por F3 se retiró; se recomienda no publicar campañas reales hasta validar ese consumidor. No se cambian flags reales automáticamente ni precios maestros.
 
 Nueva Venta agrega modo comercial explícito: quote/commit para todo el carrito mixto, intenciones estrictas PRODUCT AUTO/MANUAL y BUNDLE AUTO, tenant/actor autenticados. Quote.total incluye envío y es autoridad única. Revisión obligatoria y revalidación antes de cobrar; UUID/body congelados para recuperación incierta, sin fallback a `/sales` ni nueva key a ciegas. Modo legacy, descuentos globales legacy y Orders pactado se conservan; descuento global comercial deshabilitado, solo línea BASE/MANUAL. No reserva/stock paralelo.
 

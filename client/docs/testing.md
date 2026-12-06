@@ -56,3 +56,7 @@ UTC: `node --test scripts/business-date.test.mjs`; matriz de proceso y QA navega
 ## F2 — Validación del cierre funcional
 
 Suite comercial ampliada: 100 pruebas persistentes; todas las suites `scripts/*.test.mjs`: 515/515 PASS. Build/lint acotado aprobados; lint global conserva 8 errores/2 advertencias ajenos. QA Chrome con páginas reales y Axios simulado: 18 escenarios a 320/390/768/1366 px, incluyendo checkout/replay incierto, cotización tardía, pagos/envío, histórico/medio print, legacy F9, tenant y activación interna. Smoke HTTP/MySQL nuevo expresamente autorizado: 3/3 en DB test loopback, helpers client/aplicación real, preflight y cleanup cero residuos. No es navegador conectado a API ni certificación productiva. [Comandos, artefactos y límites](../../docs/f2-commercial-pricing-frontend-validation.md).
+
+## F2.1 — UX comercial
+
+112 pruebas comerciales y527 frontend aprobadas; se preservan las100 comerciales F2 y agregan12 de flags independientes/confirmación/read-only, miniatura, diferencias de quote y ruta/términos. Build/lint acotado PASS; lint global mantiene8 errores/2 avisos ajenos. QA navegador mock19 escenarios a320/390/768/1366, incluidos diálogos/foco, fotos fixture/fallback, revisión/recotización, replay incierto, publicación y recovery por permiso. Sin nueva DB/HTTP real ni repetición de gates; UI+API autenticada sigue pendiente para master. [Detalle y artefactos](../../docs/f2-commercial-pricing-frontend-validation.md).

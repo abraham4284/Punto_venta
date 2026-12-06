@@ -12,8 +12,8 @@ export const CommercialWindowFields = ({draft,onChange,disabled}:Props) => <fiel
  <div className="grid gap-2"><Label htmlFor="commercial-inclusive">O usar último día incluido</Label><Input id="commercial-inclusive" type="date" value={draft.inclusiveDay} onChange={e=>onChange({inclusiveDay:e.target.value,endLocal:e.target.value?"":draft.endLocal,showCountdown:e.target.value||draft.endLocal?draft.showCountdown:false})}/><small className="text-muted-foreground">Se guarda la medianoche siguiente en UTC. Al quitar el fin se desmarca la cuenta regresiva.</small></div>
  <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={draft.showCountdown} disabled={!draft.endLocal&&!draft.inclusiveDay} onChange={e=>onChange({showCountdown:e.target.checked})}/> Mostrar cuenta regresiva hasta la fecha final real</label>
  <div className="flex flex-wrap gap-4 text-sm">
- <label className="flex items-center gap-2"><input type="checkbox" checked={draft.enabled} onChange={e=>onChange({enabled:e.target.checked})}/> Habilitada para uso administrativo</label>
- <label className="flex items-center gap-2"><input type="checkbox" checked={draft.published} disabled={!draft.published} onChange={()=>onChange({published:false})}/> Publicada en web</label>
+ <label className="flex items-center gap-2"><input type="checkbox" checked={draft.enabled} onChange={e=>onChange({enabled:e.target.checked})}/> Disponible para vender</label>
+ <label className="flex items-center gap-2"><input type="checkbox" checked={draft.published} onChange={e=>onChange({published:e.target.checked})}/> Mostrar en catálogo web</label>
  </div>
- <p className="text-xs text-muted-foreground">Habilitar permite vender dentro de Cajora. Publicar en web es independiente y permanece retenido hasta validar el catálogo. Las altas comienzan deshabilitadas; podés despublicar una definición existente.</p>
+ <p className="text-xs text-muted-foreground">La venta depende de la vigencia y disponibilidad. Publicar no habilita la venta. La visualización depende del catálogo conectado.</p>
  </fieldset>;
