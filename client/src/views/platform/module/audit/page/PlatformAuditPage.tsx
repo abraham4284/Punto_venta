@@ -15,7 +15,7 @@ import {
 import type { PlatformAuditFilters } from "../types";
 
 const formatDate = (value: string) => {
-  return new Intl.DateTimeFormat("es-AR", {
+  return new Intl.DateTimeFormat("es-AR", { timeZone: "UTC", hourCycle: "h23",
     dateStyle: "short",
     timeStyle: "medium",
   }).format(new Date(value));

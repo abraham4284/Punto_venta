@@ -1,3 +1,4 @@
+import { normalizeBusinessSchedule } from "@/helpers/businessDate";
 import { useState } from "react";
 import { CalendarClock, Loader2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -47,7 +48,7 @@ export const RescheduleDeliveryDialog = ({
     if (!delivery) return;
 
     const success = await onConfirm(delivery.idSaleDelivery, {
-      scheduledAt: scheduledAt || null,
+      scheduledAt: normalizeBusinessSchedule(scheduledAt) || null,
       observation: observation.trim() || null,
     });
 

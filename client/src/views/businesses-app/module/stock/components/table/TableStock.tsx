@@ -1,3 +1,4 @@
+import { formatBusinessDateOnly } from "@/helpers/businessDate";
 import { Settings2, ShoppingCart } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -201,7 +202,7 @@ export const TableStock = ({
                 <TableCell>
                   <span className="text-sm text-muted-foreground">
                     {stock.updatedAt
-                      ? new Date(stock.updatedAt).toLocaleDateString("es-AR")
+                      ? formatBusinessDateOnly(stock.updatedAt)
                       : "-"}
                   </span>
                 </TableCell>

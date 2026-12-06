@@ -36,7 +36,7 @@ const statusLabels: Record<string, string> = {
 
 const formatDate = (value: string | null) => {
   if (!value) return "-";
-  return new Intl.DateTimeFormat("es-AR").format(new Date(value));
+  return new Intl.DateTimeFormat("es-AR", { timeZone: "UTC" }).format(new Date(value));
 };
 
 export const PlatformBusinessesPage = () => {

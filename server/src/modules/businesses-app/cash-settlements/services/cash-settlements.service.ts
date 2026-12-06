@@ -308,6 +308,7 @@ function groupPendingPaymentsByCollector(
 export async function listCashSettlementsService(
   filters: CashSettlementListFilters,
 ): Promise<PaginatedCashSettlementsResponse> {
+  if (filters.startDate && filters.endDate && filters.startDate >= filters.endDate) throw new Error("La fecha desde no puede ser posterior a la fecha hasta");
   const [rows] = await pool.query<RowDataPacket[]>(
     "CALL sp_cash_settlements_list(?, ?, ?, ?, ?, ?)",
     [

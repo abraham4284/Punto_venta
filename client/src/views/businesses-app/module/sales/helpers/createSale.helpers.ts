@@ -1,6 +1,6 @@
 import { z } from "zod";
 
-export const today = new Date().toISOString().slice(0, 10);
+export { currentBusinessDate as today } from "@/helpers/businessDate";
 
 export const formatSaleMoney = (value: number): string => {
   return new Intl.NumberFormat("es-AR", {

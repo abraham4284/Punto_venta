@@ -1,3 +1,4 @@
+import { BUSINESS_TIME_ZONE } from "@/helpers/businessDate";
 import { Decimal } from "decimal.js";
 import type { PaymentMethodResponse } from "../../payment-methods/types";
 import type {
@@ -61,7 +62,7 @@ export const formatPaymentMoney = (value: number): string => {
 export const formatPaymentDate = (value: string | null): string => {
   if (!value) return "Sin fecha";
 
-  return new Intl.DateTimeFormat("es-AR", {
+  return new Intl.DateTimeFormat("es-AR", { timeZone: BUSINESS_TIME_ZONE, hourCycle: "h23",
     dateStyle: "short",
     timeStyle: "short",
   }).format(new Date(value));

@@ -1,5 +1,8 @@
 # Roadmap operativo
 
+- [x] Normalización UTC integral — código, auditoría, regresiones DB-free, builds/lint y QA navegador multi-zona implementados. Sin cambios de históricos, SQL ejecutado ni despliegue. [Evidencia y matriz](utc-normalization-validation.md).
+- [ ] UTC — verificar semántica histórica/escritores y sesión Express por ambiente; autorizar aplicación coordinada de seis SQL y código; ejecutar gate HTTP/MySQL/EXPLAIN y smoke antes de recomendar producción. Gate PREPARED / NOT RUN.
+
 - [x] Precio manual RETAIL/WHOLESALE por producto — override temporal, referencia del tipo aplicado y Restablecer; conservado en cantidad/descuentos/refresh, descartado al cambiar pricingType en ambos sentidos. Backend admite precio cobrado distinto de catálogo y conserva elegibilidad AMOUNT/QUANTITY. 340 tests backend DB-free, 156 frontend, builds/typecheck/lint acotado y QA responsive con API simulada aprobados. [Evidencias](sale-retail-price-override-validation.md).
 - [ ] Precio manual RETAIL/WHOLESALE — desplegar backend compatible y frontend y ejecutar smoke autenticado con API real para corroborar histórico/ticket/devolución; sin SQL que aplicar.
 
@@ -17,7 +20,7 @@
 - [x] Reposición 2.0 — implementación y rollout desplegados; procedure crítico de siete parámetros sincronizado en Local, Test/QA y Producción según confirmación del operador. [Evidencias](restock-v2-validation.md).
 - [ ] Reposición 2.0 — smoke HTTP/MySQL, fotos CDN real, impresión física A4 y Safari/Firefox pendientes.
 
-Revisado: 2026-12-03. `[x]` indica cerrado el alcance expresado en cada tarea; implementación/rollout se separan de gates pendientes y no implican certificación de pruebas productivas. Estado tecnico y limites: [project-state](project-state.md).
+Revisado: 2026-12-06. `[x]` indica cerrado el alcance expresado en cada tarea; implementación/rollout se separan de gates pendientes y no implican certificación de pruebas productivas. Estado tecnico y limites: [project-state](project-state.md).
 
 - [x] Calendario comercial de Ventas, Compras y Dashboard — implementación y rollout desplegados; procedures sincronizados en Local, Test/QA y Producción según confirmación del operador. [Evidencias](sales-dashboard-business-date-validation.md).
 - [ ] Calendario comercial — gate/paridad HTTP/MySQL, EXPLAIN y smoke temporal 00:30 / después de 21:00 pendientes.

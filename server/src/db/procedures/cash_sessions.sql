@@ -486,7 +486,7 @@ BEGIN
     AND (p_idUser IS NULL OR cs.opened_by_user_id = p_idUser OR cs.closed_by_user_id = p_idUser)
     AND (p_status IS NULL OR cs.status = p_status)
     AND (p_startDate IS NULL OR cs.opened_at >= p_startDate)
-    AND (p_endDate IS NULL OR cs.opened_at <= p_endDate)
+    AND (p_endDate IS NULL OR cs.opened_at < p_endDate)
   ORDER BY cs.opened_at DESC, cs.idCashSession DESC
   LIMIT p_limit OFFSET p_offset;
 
@@ -497,7 +497,7 @@ BEGIN
     AND (p_idUser IS NULL OR cs.opened_by_user_id = p_idUser OR cs.closed_by_user_id = p_idUser)
     AND (p_status IS NULL OR cs.status = p_status)
     AND (p_startDate IS NULL OR cs.opened_at >= p_startDate)
-    AND (p_endDate IS NULL OR cs.opened_at <= p_endDate);
+    AND (p_endDate IS NULL OR cs.opened_at < p_endDate);
 END$$
 
 DELIMITER ;

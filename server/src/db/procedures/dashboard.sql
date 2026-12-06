@@ -125,10 +125,11 @@ DELIMITER $$
 
 CREATE PROCEDURE sp_get_dashboard_charts_and_lists(
   IN p_idBusiness INT,
-  IN p_year INT,
+  IN p_monthBoundaries JSON,
   IN p_monthStart DATETIME,
   IN p_nextMonthStart DATETIME,
-  IN p_currentYear INT
+  IN p_currentYear INT,
+  IN p_yearBoundaries JSON
 )
 BEGIN
   SELECT
@@ -221,24 +222,26 @@ BEGIN
     UNION ALL SELECT 11, 'Noviembre'
     UNION ALL SELECT 12, 'Diciembre'
   ) months
+  INNER JOIN JSON_TABLE(p_monthBoundaries, '$[*]' COLUMNS (
+    monthNumber INT PATH '$.monthNumber', startAt DATETIME PATH '$.startAt', endAt DATETIME PATH '$.endAt'
+  )) bounds ON bounds.monthNumber = months.monthNumber
   LEFT JOIN sales s
     ON s.idBusiness = p_idBusiness
     AND s.status = 'COMPLETED'
-    AND s.sale_date >= TIMESTAMPADD(MONTH, months.monthNumber - 1, STR_TO_DATE(CONCAT(p_year, '-01-01'), '%Y-%m-%d'))
-    AND s.sale_date < TIMESTAMPADD(MONTH, months.monthNumber, STR_TO_DATE(CONCAT(p_year, '-01-01'), '%Y-%m-%d'))
+    AND s.sale_date >= bounds.startAt
+    AND s.sale_date < bounds.endAt
   GROUP BY months.monthNumber, months.monthName
   ORDER BY months.monthNumber ASC;
 
-  SELECT availableYears.year
-  FROM (
-    SELECT p_currentYear AS year
-    UNION
-    SELECT DISTINCT YEAR(s.sale_date) AS year
-    FROM sales s
-    WHERE s.idBusiness = p_idBusiness
-      AND s.sale_date IS NOT NULL
-  ) availableYears
-  ORDER BY availableYears.year DESC;
+  SELECT bounds.yearNumber AS year
+  FROM JSON_TABLE(p_yearBoundaries, '$[*]' COLUMNS (
+    yearNumber INT PATH '$.yearNumber', startAt DATETIME PATH '$.startAt', endAt DATETIME PATH '$.endAt'
+  )) bounds
+  WHERE bounds.yearNumber = p_currentYear OR EXISTS (
+    SELECT 1 FROM sales s WHERE s.idBusiness = p_idBusiness
+      AND s.sale_date >= bounds.startAt AND s.sale_date < bounds.endAt
+  )
+  ORDER BY bounds.yearNumber DESC;
 END$$
 
 DELIMITER ;

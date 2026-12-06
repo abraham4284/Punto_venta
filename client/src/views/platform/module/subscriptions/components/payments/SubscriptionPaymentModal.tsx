@@ -294,7 +294,7 @@ export const SubscriptionPaymentModal = ({
             )}
           </div>
           <div className="space-y-2">
-            <Label>Fecha de pago</Label>
+            <Label>Fecha de pago (UTC)</Label>
             <Input
               name="paidAt"
               type="datetime-local"

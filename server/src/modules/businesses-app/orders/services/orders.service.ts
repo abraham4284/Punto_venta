@@ -1,3 +1,4 @@
+import { businessDateRange } from "@/helpers/business-time.helper.js";
 import { randomUUID } from "node:crypto";
 import type { Pool, PoolConnection, RowDataPacket } from "mysql2/promise";
 import { pool } from "@/db/db.js";
@@ -169,9 +170,10 @@ export async function changeOrderService(actor: OrderActor, idOrder: number, inp
 }
 
 export async function listOrdersService(idBusiness: number, filters: OrderFilters) {
+  const dates = businessDateRange(filters.dateFrom, filters.dateTo);
   const rows = await call<OrderDbRow | SummaryRow>(pool, "CALL sp_order_list(?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
     [idBusiness, filters.status ?? null, filters.idCustomer ?? null, filters.idDeposit ?? null,
-      filters.fulfillmentType ?? null, filters.search ?? null, filters.dateFrom ?? null, filters.dateTo ?? null,
+      filters.fulfillmentType ?? null, filters.search ?? null, dates.startDate, dates.endDate,
       filters.limit, (filters.page - 1) * filters.limit]);
   const summary = rows[1]?.[0] as SummaryRow | undefined;
   const totalRecords = Number(summary?.totalRecords ?? 0);

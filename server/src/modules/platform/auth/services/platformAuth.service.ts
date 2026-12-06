@@ -1,3 +1,4 @@
+import { expiresAfterDays } from "@/helpers/business-time.helper.js";
 import bcrypt from "bcrypt";
 import type { ResultSetHeader, RowDataPacket } from "mysql2";
 import { pool } from "@/db/db.js";
@@ -33,8 +34,7 @@ function createPlatformServiceError(
 }
 
 function getRefreshExpirationDate(): Date {
-  const expiresAt = new Date();
-  expiresAt.setDate(expiresAt.getDate() + REFRESH_DAYS);
+  const expiresAt = expiresAfterDays(new Date(), REFRESH_DAYS);
   return expiresAt;
 }
 

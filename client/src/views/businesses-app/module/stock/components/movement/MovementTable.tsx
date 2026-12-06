@@ -1,3 +1,4 @@
+import { BUSINESS_TIME_ZONE } from "@/helpers/businessDate";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Spinner } from "@/components/ui/spinner";
@@ -72,7 +73,7 @@ const movementStyles: Record<StockMovementType, MovementStyle> = {
 };
 
 const formatDate = (value: Date | string): string => {
-  return new Intl.DateTimeFormat("es-AR", {
+  return new Intl.DateTimeFormat("es-AR", { timeZone: BUSINESS_TIME_ZONE, hourCycle: "h23",
     day: "2-digit",
     month: "2-digit",
     year: "numeric",

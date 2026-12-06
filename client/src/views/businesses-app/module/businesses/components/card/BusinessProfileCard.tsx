@@ -1,3 +1,4 @@
+import { BUSINESS_TIME_ZONE } from "@/helpers/businessDate";
 import { formatCurrency } from "@/helpers";
 import { Building2, CalendarDays, ExternalLink, Pencil } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
@@ -20,7 +21,7 @@ type Props = {
 const formatDate = (value: Date | string | null): string => {
   if (!value) return "Sin datos";
 
-  return new Intl.DateTimeFormat("es-AR", {
+  return new Intl.DateTimeFormat("es-AR", { timeZone: BUSINESS_TIME_ZONE, hourCycle: "h23",
     day: "2-digit",
     month: "long",
     year: "numeric",

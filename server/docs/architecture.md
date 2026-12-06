@@ -32,3 +32,7 @@ Seguridad y orden exacto de middleware BUSINESS: [security-tenancy](security-ten
 
 
 F8 incorpora [sale-returns](../src/modules/businesses-app/sale-returns/index.ts) despues de la cadena BUSINESS operativa: rutas/permisos -> controllers/Zod -> service transaccional -> queries parametrizadas/helper SQL. Compensaciones inmutables de Sales, sin nuevos estados de Sale/Payment ni frontend F9. Contrato/saldos en Returns, sin redefinir metricas gross de Sales; [ownership](transactions.md) y [validacion F8](../../docs/f08-returns-refunds-core-validation.md).
+
+## Convención temporal UTC (2026-12-06)
+
+Instantes DATETIME son UTC: driver Z y barrera esperada de sesión en cada adquisición. Usar helpers de business-time para rangos IANA y SQL UTC; no reinterpretar SQL como local. SaaS conserva UTC. [Contrato y rollout](../../docs/utc-normalization-validation.md).

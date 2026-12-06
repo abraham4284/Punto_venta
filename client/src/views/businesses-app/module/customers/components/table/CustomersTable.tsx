@@ -1,3 +1,4 @@
+import { formatBusinessDateOnly } from "@/helpers/businessDate";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import {
@@ -62,7 +63,7 @@ export const CustomersTable = ({
               <TableCell className="font-medium">{customer.fullName}</TableCell>
               <TableCell>
                 <Badge variant={customer.pricingTier === "WHOLESALE" ? "default" : "secondary"}>{customer.pricingTier === "WHOLESALE" ? "Mayorista" : "Minorista"}</Badge>
-                {customer.pricingTier === "WHOLESALE" && customer.wholesaleSince && <p className="mt-1 whitespace-nowrap text-xs text-muted-foreground">Desde {new Date(customer.wholesaleSince).toLocaleDateString("es-AR")}</p>}
+                {customer.pricingTier === "WHOLESALE" && customer.wholesaleSince && <p className="mt-1 whitespace-nowrap text-xs text-muted-foreground">Desde {formatBusinessDateOnly(customer.wholesaleSince)}</p>}
               </TableCell>
               <TableCell>{getCustomerDocumentLabel(customer)}</TableCell>
               <TableCell>{customer.phone || "-"}</TableCell>

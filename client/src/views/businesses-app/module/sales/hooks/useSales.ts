@@ -1,3 +1,4 @@
+import { normalizeBusinessSchedule } from "@/helpers/businessDate";
 import { parseManualUnitPrice } from "../helpers/sale-price-override.helper";
 import type { BusinessResponse } from "../../businesses/types";
 import type { Customer } from "../../customers/types/customers.types";
@@ -554,7 +555,7 @@ export const useSales = ({ business, customers }: { business: BusinessResponse |
             recipientPhone: delivery.recipientPhone.trim() || null,
             deliveryAddress: delivery.deliveryAddress.trim(),
             deliveryReference: delivery.deliveryReference.trim() || null,
-            scheduledAt: delivery.scheduledAt || null,
+            scheduledAt: normalizeBusinessSchedule(delivery.scheduledAt) || null,
             observation: delivery.observation.trim() || null,
           }
         : null,

@@ -1,3 +1,4 @@
+import { businessLocalInputToIso } from "@/helpers/businessDate";
 import { emptyDeliveryProvider, deliveryProviderPayload, deliveryProviderSchema } from "../../deliveries/helpers/delivery-provider.helpers";
 import Decimal from "decimal.js";
 import { z } from "zod";
@@ -58,6 +59,7 @@ export const createSaleFormSchema = z
         enabled: z.boolean(),
         providerType: z.enum(["", "INTERNAL", "THIRD_PARTY"]).default(""), assignedToUserId: z.number().nullable().optional(),
         externalProviderName: z.string().optional(), externalReference: z.string().optional(), externalContactName: z.string().optional(), externalContactPhone: z.string().optional(), externalCost: z.string().optional(),
+        scheduledAt: z.string().optional().refine((value) => { if (!value) return true; try { businessLocalInputToIso(value); return true; } catch { return false; } }, "La fecha de entrega no es válida"),
         recipientName: z.string().trim(),
         deliveryAddress: z.string().trim(),
         deliveryReference: z.string().trim().optional(),

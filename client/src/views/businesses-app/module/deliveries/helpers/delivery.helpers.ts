@@ -1,3 +1,4 @@
+import { BUSINESS_TIME_ZONE } from "@/helpers/businessDate";
 import type { DeliveryEventType, DeliveryResponse, DeliveryStatus, JsonValue } from "../types";
 
 export type DeliveryAction =
@@ -57,7 +58,7 @@ export const formatDeliveryMoney = (value: number): string => {
 export const formatDeliveryDate = (value: string | null): string => {
   if (!value) return "Sin fecha";
 
-  return new Intl.DateTimeFormat("es-AR", {
+  return new Intl.DateTimeFormat("es-AR", { timeZone: BUSINESS_TIME_ZONE, hourCycle: "h23",
     dateStyle: "short",
     timeStyle: "short",
   }).format(new Date(value));
