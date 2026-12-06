@@ -169,3 +169,14 @@ INSERT INTO permissions (code, module, action, name, description, is_active) VAL
 ON DUPLICATE KEY UPDATE name = VALUES(name), description = VALUES(description), is_active = VALUES(is_active);
 INSERT IGNORE INTO role_permissions (role, idPermission)
 SELECT 'ADMIN', idPermission FROM permissions WHERE code IN ('sale_returns.view','sale_returns.create');
+
+-- F1 additive grants; never reset custom user overrides.
+INSERT IGNORE INTO permissions (code,module,action,name,description,is_active) VALUES
+('bundles.view','bundles','view','Ver combos','Consultar definiciones de combos',1),
+('bundles.manage','bundles','manage','Gestionar combos','Crear y editar combos',1),
+('product_promotions.view','product_promotions','view','Ver promociones','Consultar promociones de producto',1),
+('product_promotions.manage','product_promotions','manage','Gestionar promociones','Crear y editar promociones',1),
+('commercial.costs.view','commercial','costs_view','Ver costos comerciales','Costos y margenes de definiciones y ventas',1);
+INSERT IGNORE INTO role_permissions (role,idPermission)
+SELECT 'ADMIN',idPermission FROM permissions WHERE code IN ('bundles.view','bundles.manage','product_promotions.view','product_promotions.manage');
+-- Cost access: OWNER implicit; other roles require an explicit user grant.

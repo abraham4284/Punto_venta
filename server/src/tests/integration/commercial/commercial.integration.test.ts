@@ -1,0 +1,268 @@
+// PREPARED / NOT RUN. No DDL/reset. Explicit operator authorization required.
+import { randomUUID } from "node:crypto";
+import { readFileSync } from "node:fs";
+import { beforeAll, afterAll, describe, it, expect, vi } from "vitest";
+import request from "supertest";
+import type { RowDataPacket } from "mysql2";
+import { pool } from "@/db/db.js";
+import { getTestApp } from "@/tests/helpers/test-app.helper.js";
+import { querySingleRow, validateTestDatabaseEnvironment } from "@/tests/helpers/test-database.helper.js";
+import { countRows } from "@/tests/helpers/economic-db-test.helper.js";
+import { createOperationalBusinessFixture } from "@/tests/fixtures/business.fixture.js";
+import type { OperationalBusinessFixture } from "@/tests/fixtures/business.fixture.js";
+import { createProductCategoryFixture } from "@/tests/fixtures/product-category.fixture.js";
+import { createProductFixture } from "@/tests/fixtures/product.fixture.js";
+import { createDepositFixture } from "@/tests/fixtures/deposit.fixture.js";
+import { createCustomerFixture } from "@/tests/fixtures/customer.fixture.js";
+import { createCashSessionFixture } from "@/tests/fixtures/cash-session.fixture.js";
+import { createBusinessUserFixture } from "@/tests/fixtures/business-user.fixture.js";
+import { loginBusinessTestUser } from "@/tests/helpers/business-auth-test.helper.js";
+import { publicCatalogConfig } from "@/config/public-catalog.config.js";
+import * as operationClock from "@/helpers/business-time.helper.js";
+const runTag = "commercialtest" + randomUUID().replaceAll("-", "").slice(0, 12);
+let tenant: OperationalBusinessFixture, other: OperationalBusinessFixture, fixturesStarted = false, cashId: number;
+const savedPublic = { ...publicCatalogConfig };
+async function assertTestConnection() {
+    validateTestDatabaseEnvironment();
+    if (process.env.NODE_ENV !== "test" || !["localhost", "127.0.0.1", "::1"].includes(process.env.DB_HOST ?? "") || (await querySingleRow<RowDataPacket>("SELECT DATABASE() AS db"))?.db !== "punto_venta_integration_test")
+        throw new Error("Authorized loopback test DB only");
+}
+async function preflight() {
+    await assertTestConnection();
+    const session = await querySingleRow<RowDataPacket>("SELECT @@session.time_zone AS zone,TIMESTAMPDIFF(SECOND,UTC_TIMESTAMP(),NOW()) AS offsetSeconds");
+    expect(session?.zone).toBe("+00:00");
+    expect(Number(session?.offsetSeconds)).toBe(0);
+    const core = Reflect.get(pool, "pool") as {
+        config?: {
+            connectionConfig?: {
+                timezone?: string;
+            };
+        };
+    };
+    expect(core.config?.connectionConfig?.timezone).toBe("Z");
+    for (const table of ["product_bundles", "product_bundle_items", "product_promotions", "commercial_sale_requests", "sale_commercial_lines"]) {
+        expect((await querySingleRow<RowDataPacket>("SELECT COUNT(*) AS n FROM information_schema.TABLES WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME=?", [table]))?.n).toBe(1);
+    }
+    expect((await querySingleRow<RowDataPacket>("SELECT COUNT(*) AS n FROM information_schema.COLUMNS WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME='sale_details' AND COLUMN_NAME='unit_cost_snapshot'"))?.n).toBe(1);
+    expect(Number((await querySingleRow<RowDataPacket>("SELECT COUNT(*) AS n FROM permissions WHERE code IN ('bundles.view','bundles.manage','product_promotions.view','product_promotions.manage','commercial.costs.view') AND is_active=1"))?.n)).toBe(5);
+    const migration = readFileSync(new URL("../../../db/manual/010_commercial_pricing.sql", import.meta.url), "utf8");
+    const constraints = [...migration.matchAll(/ADD CONSTRAINT (\w+) (?:FOREIGN KEY|CHECK)/g)].map(function name(m) { return m[1]; });
+    const installed = await querySingleRow<RowDataPacket>("SELECT COUNT(*) AS n FROM information_schema.TABLE_CONSTRAINTS WHERE CONSTRAINT_SCHEMA=DATABASE() AND CONSTRAINT_NAME IN (?)", [constraints]);
+    expect(Number(installed?.n)).toBe(constraints.length);
+    const indexes = await querySingleRow<RowDataPacket>("SELECT COUNT(DISTINCT INDEX_NAME) AS n FROM information_schema.STATISTICS WHERE TABLE_SCHEMA=DATABASE() AND INDEX_NAME IN ('uq_bundle_slug','ix_bundle_public','ix_bundle_product','ix_promotion_product_window','uq_commercial_sale')");
+    expect(Number(indexes?.n)).toBe(5);
+    const source = readFileSync(new URL("../../../db/procedures/sales.sql", import.meta.url), "utf8");
+    for (const [name, arity] of [["sp_create_sale", 14], ["sp_create_sale_detail_and_discount_stock", 9]] as const) {
+        const section = source.split(`CREATE PROCEDURE ${name}(`)[1].split("END$$")[0];
+        const definition = await querySingleRow<RowDataPacket>(`SHOW CREATE PROCEDURE ${name}`);
+        const body = String(definition?.["Create Procedure"] ?? "");
+        function normalize(v: string) { return v.replace(/\s+/g, " ").toLowerCase().trim(); }
+        expect(normalize(body.slice(body.indexOf("BEGIN")))).toBe(normalize(section.slice(section.indexOf("BEGIN")) + "END"));
+        expect((await querySingleRow<RowDataPacket>("SELECT COUNT(*) AS n FROM information_schema.PARAMETERS WHERE SPECIFIC_SCHEMA=DATABASE() AND SPECIFIC_NAME=? AND PARAMETER_MODE='IN'", [name]))?.n).toBe(arity);
+        const [parameters] = await pool.query<RowDataPacket[]>("SELECT PARAMETER_NAME,DATA_TYPE FROM information_schema.PARAMETERS WHERE SPECIFIC_SCHEMA=DATABASE() AND SPECIFIC_NAME=? AND PARAMETER_MODE='IN' ORDER BY ORDINAL_POSITION", [name]);
+        const expected = [...section.slice(0, section.indexOf("BEGIN")).matchAll(/\bIN\s+(\w+)\s+(\w+)/g)].map(function expected(m) { return [m[1].toLowerCase(), m[2].toLowerCase()]; });
+        expect(parameters.map(function actual(p) { return [String(p.PARAMETER_NAME).toLowerCase(), String(p.DATA_TYPE).toLowerCase()]; })).toEqual(expected);
+    }
+    if (!await querySingleRow<RowDataPacket>("SELECT idSubscriptionPlan FROM subscription_plans WHERE is_active=1 LIMIT 1"))
+        throw new Error("Pre-existing test plan required");
+}
+function api(method: "get" | "post" | "put" | "delete" | "patch", path: string, business = tenant, key?: string) {
+    let req = request(getTestApp())[method]("/api" + path).set("Cookie", business.auth.cookies);
+    if (key)
+        req = req.set("Idempotency-Key", key);
+    return req;
+}
+async function pair() { const category = await createProductCategoryFixture(tenant.business.idBusiness); const first = await createProductFixture({ idBusiness: tenant.business.idBusiness, idProductCategory: category.idProductCategory, idDeposit: tenant.defaultDeposit.idDeposit, quantity: 100 }); const second = await createProductFixture({ idBusiness: tenant.business.idBusiness, idProductCategory: category.idProductCategory, idDeposit: tenant.defaultDeposit.idDeposit, quantity: 100 }); await pool.query("UPDATE products SET price_wholesale=15 WHERE idBusiness=? AND idProduct IN (?)", [tenant.business.idBusiness, [first.idProduct, second.idProduct]]); return [first, second]; }
+function definition(ids: number[]) { return { name: "Combo QA", slug: "combo-" + randomUUID(), mode: "FIXED_PRICE", fixedPrice: 49, enabled: true, published: true, components: [{ idProduct: ids[0], quantity: 2 }, { idProduct: ids[1], quantity: 1 }] }; }
+async function createBundle(ids: number[], extra: object = {}) { const payload = { ...definition(ids), ...extra }; const response = await api("post", "/bundles").send(payload); expect(response.status, response.text).toBe(201); return { id: Number(response.body.data.idBundle), payload }; }
+async function quote(items: object[]) { const intent = { idDeposit: tenant.defaultDeposit.idDeposit, items }; const response = await api("post", "/sales/commercial-quote").send(intent); expect(response.status, response.text).toBe(200); return { intent, quote: response.body.data }; }
+function paymentBody(q: {
+    intent: object;
+    quote: {
+        signature: string;
+        total: number;
+    };
+}) { return { ...q.intent, idCashSession: cashId, expectedSignature: q.quote.signature, expectedTotal: q.quote.total, payments: [{ idPaymentMethod: tenant.cashPaymentMethod.idPaymentMethod, amount: q.quote.total, status: "CONFIRMED" }] }; }
+async function cleanupOwnFixtures(): Promise<void> {
+    await assertTestConnection();
+    const prefix = `negocio-${runTag}`;
+    const [tenants] = await pool.query<RowDataPacket[]>("SELECT idBusiness FROM businesses WHERE LEFT(slug, ?) = ?", [prefix.length, prefix]);
+    const [users] = await pool.query<RowDataPacket[]>("SELECT idUser FROM users WHERE LEFT(username, ?) = ?", [runTag.length, runTag]);
+    const ids = tenants.map(function id(row) { return Number(row.idBusiness); });
+    const userIds = users.map(function id(row) { return Number(row.idUser); });
+    const connection = await pool.getConnection();
+    try {
+        await connection.beginTransaction();
+        if (ids.length) {
+            await connection.query("DELETE nr FROM notification_recipients nr JOIN notifications n ON n.idNotification = nr.idNotification WHERE n.idBusiness IN (?)", [ids]);
+            await connection.query("DELETE e FROM subscription_events e JOIN business_subscriptions s ON s.idBusinessSubscription = e.idBusinessSubscription WHERE s.idBusiness IN (?)", [ids]);
+            await connection.query("DELETE p FROM subscription_payments p JOIN business_subscriptions s ON s.idBusinessSubscription = p.idBusinessSubscription WHERE s.idBusiness IN (?)", [ids]);
+            // Dependency order; every deletion is restricted to UUID-tagged tenants.
+            for (const table of ["sale_commercial_lines", "commercial_sale_requests", "product_bundle_items", "product_promotions", "product_bundles", "sale_refunds", "sale_return_items", "sale_returns", "order_events", "order_details", "delivery_events", "sale_payment_events", "sale_deliveries", "sale_payments", "cash_settlements", "sale_details", "sales", "orders", "purchase_details", "purchases", "stock_movements", "cash_movements", "cash_session_payment_summaries", "cash_sessions", "stock", "product_images", "products", "product_categories", "customers", "suppliers", "deposits", "cash_registers", "payment_methods", "notifications", "legal_acceptances", "business_user_permissions", "business_subscriptions", "platform_audit_logs", "user_sessions", "business_users"]) {
+                await connection.query(`DELETE FROM \`${table}\` WHERE idBusiness IN (?)`, [ids]);
+            }
+            await connection.query("DELETE FROM businesses WHERE idBusiness IN (?)", [ids]);
+        }
+        if (userIds.length) {
+            await connection.query("DELETE FROM notification_recipients WHERE idUser IN (?)", [userIds]);
+            await connection.query("DELETE FROM user_sessions WHERE idUser IN (?)", [userIds]);
+            await connection.query("DELETE FROM users WHERE idUser IN (?)", [userIds]);
+        }
+        await connection.commit();
+    }
+    catch (error) {
+        await connection.rollback();
+        throw error;
+    }
+    finally {
+        connection.release();
+    }
+    expect(await countRows("businesses", "LEFT(slug, ?) = ?", [prefix.length, prefix])).toBe(0);
+    expect(await countRows("users", "LEFT(username, ?) = ?", [runTag.length, runTag])).toBe(0);
+    console.info(`Business-date cleanup OK: ${runTag}, tenants=${ids.length}, users=${userIds.length}, FK checks preserved`);
+}
+describe("F1 commercial HTTP/MySQL gate (operator only)", function gate() {
+    beforeAll(async function setup() { await preflight(); fixturesStarted = true; tenant = await createOperationalBusinessFixture(runTag + "_a"); other = await createOperationalBusinessFixture(runTag + "_b"); cashId = (await createCashSessionFixture({ idBusiness: tenant.business.idBusiness, idUser: tenant.owner.idUser, idCashRegister: tenant.defaultCashRegister.idCashRegister })).idCashSession; publicCatalogConfig.enabled = true; publicCatalogConfig.businessSlug = tenant.business.slug; });
+    afterAll(async function cleanup() {
+        Object.assign(publicCatalogConfig, savedPublic);
+        if (fixturesStarted)
+            await cleanupOwnFixtures();
+    });
+    it("anonymous and unprivileged roles cannot manage definitions or read costs", async function permissions() { expect((await request(getTestApp()).post("/api/sales/commercial-quote").send({})).status).toBe(401); const seller = await createBusinessUserFixture({ idBusiness: tenant.business.idBusiness, role: "SELLER", usernamePrefix: runTag }); const auth = await loginBusinessTestUser({ username: seller.username, password: seller.plainPasswordForTest }); expect((await request(getTestApp()).get("/api/bundles").set("Cookie", auth.cookies)).status).toBe(403); expect((await request(getTestApp()).get("/api/sales/1/commercial-costs").set("Cookie", auth.cookies)).status).toBe(403); });
+    it("defaults disabled/unpublished and old product contract stays intact", async function defaults() {
+        const [a, b] = await pair(), bundle = await createBundle([a.idProduct, b.idProduct], { enabled: false, published: false });
+        const hidden = await request(getTestApp()).get("/api/public/catalog/bundles/" + bundle.payload.slug);
+        expect(hidden.status).toBe(404);
+        const products = await request(getTestApp()).get("/api/public/catalog/products");
+        expect(products.status).toBe(200);
+        expect(products.headers["cache-control"]).toBe("no-store");
+        const row = products.body.data.items.find((p: {
+            idProduct: number;
+        }) => p.idProduct === a.idProduct);
+        expect(row).toMatchObject({ price: 20, priceSale: 20, priceWholesale: 15, promotions: { retail: null, wholesale: null } });
+    });
+    it("tenant cannot edit another definition or compose foreign products", async function isolation() { const [a, b] = await pair(), bundle = await createBundle([a.idProduct, b.idProduct]); expect((await api("get", "/bundles/" + bundle.id, other)).status).toBe(404); expect((await api("post", "/bundles", other).send(bundle.payload)).status).toBe(400); expect((await api("post", "/sales/commercial-quote", other).send({ idDeposit: other.defaultDeposit.idDeposit, items: [{ kind: "BUNDLE", id: bundle.id, quantity: 1 }] })).status).toBeGreaterThanOrEqual(400); });
+    it("concurrent overlapping rules serialize, adjacent windows are allowed", async function overlap() { const [a] = await pair(); const payload = { idProduct: a.idProduct, tier: "RETAIL", mode: "FIXED_PRICE", value: 18, enabled: true }; const responses = await Promise.all([api("post", "/product-promotions").send(payload), api("post", "/product-promotions").send(payload)]); expect(responses.map(r => r.status).sort()).toEqual([201, 409]); const otherProduct = (await pair())[0]; const split = "2027-01-01T03:00:00Z"; expect((await api("post", "/product-promotions").send({ ...payload, idProduct: otherProduct.idProduct, endsAt: split })).status).toBe(201); expect((await api("post", "/product-promotions").send({ ...payload, idProduct: otherProduct.idProduct, startsAt: split })).status).toBe(201); });
+    it("tiers independent, scheduled/expired offers hidden and exact end exclusive", async function promotions() { const [a] = await pair(); const base = { idProduct: a.idProduct, tier: "WHOLESALE", mode: "FIXED_PRICE", value: 14, enabled: true, published: true }; const future = await api("post", "/product-promotions").send({ ...base, startsAt: "2090-01-01T00:00:00Z" }); expect(future.status).toBe(201); const response = await request(getTestApp()).get("/api/public/catalog/products/" + a.slug); expect(response.body.data).toMatchObject({ priceSale: 20, priceWholesale: 15, promotions: { retail: null, wholesale: null }, nextPriceChangeAt: "2090-01-01T00:00:00.000Z" }); expect((await api("delete", "/product-promotions/" + future.body.data.idPromotion)).status).toBe(200); const active = await api("post", "/product-promotions").send(base); expect(active.status).toBe(201); const detail = await request(getTestApp()).get("/api/public/catalog/products/" + a.slug); expect(detail.body.data.promotions.wholesale.effectivePrice).toBe(14); expect(detail.body.data.promotions.retail).toBeNull(); });
+    it("public combo capacity is per-deposit and public payload never leaks costs", async function capacity() { const [a, b] = await pair(), bundle = await createBundle([a.idProduct, b.idProduct]); const response = await request(getTestApp()).get("/api/public/catalog/bundles/" + bundle.payload.slug); expect(response.status, response.text).toBe(200); expect(response.body.data.stockAvailable).toBe(50); expect(JSON.stringify(response.body.data)).not.toMatch(/unitCost|price_cost|margin|idBusiness|idDeposit|fingerprint/); await pool.query("UPDATE stock SET quantity=0 WHERE idBusiness=? AND idProduct=?", [tenant.business.idBusiness, b.idProduct]); const changed = await request(getTestApp()).get("/api/public/catalog/bundles/" + bundle.payload.slug); expect(changed.body.data.stockAvailable).toBe(0); expect(changed.body.data.availabilityStatus).toBe("out_of_stock"); });
+    it("mixed sale deducts aggregate physical stock and stores cost/group snapshots exactly once", async function mixed() {
+        const [a, b] = await pair(), bundle = await createBundle([a.idProduct, b.idProduct]);
+        const q = await quote([{ kind: "BUNDLE", id: bundle.id, quantity: 2 }, { kind: "PRODUCT", id: a.idProduct, quantity: 1 }]);
+        expect(q.quote.total).toBe(118);
+        const key = randomUUID(), created = await api("post", "/sales/commercial", tenant, key).send(paymentBody(q));
+        expect(created.status, created.text).toBe(201);
+        const id = created.body.data.sale.idSale;
+        const totals = await querySingleRow<RowDataPacket>("SELECT SUM(subtotal) AS net,SUM(quantity*unit_cost_snapshot) AS cost FROM sale_details WHERE idBusiness=? AND idSale=?", [tenant.business.idBusiness, id]);
+        expect(Number(totals?.net)).toBe(118);
+        expect(Number(totals?.cost)).toBe(70);
+        const stock = await querySingleRow<RowDataPacket>("SELECT quantity FROM stock WHERE idBusiness=? AND idProduct=? AND idDeposit=?", [tenant.business.idBusiness, a.idProduct, tenant.defaultDeposit.idDeposit]);
+        expect(Number(stock?.quantity)).toBe(95);
+        expect(created.body.data.commercial.lines.some((l: {
+            origin: string;
+        }) => l.origin === "BUNDLE")).toBe(true);
+        const replay = await api("post", "/sales/commercial", tenant, key).send(paymentBody(q));
+        expect(replay.body.data.idempotentReplay).toBe(true);
+        expect(replay.body.data.sale.idSale).toBe(id);
+        const legacy = await api("post", "/sales", tenant, key).send({ idDeposit: tenant.defaultDeposit.idDeposit, idCashSession: cashId, subtotal: 20, discountTotal: 0, total: 20, items: [{ idProduct: a.idProduct, quantity: 1, unitPrice: 20, discount: 0, total: 20 }], payments: [{ idPaymentMethod: tenant.cashPaymentMethod.idPaymentMethod, amount: 20, status: "CONFIRMED" }] });
+        expect(legacy.status).toBe(409);
+    });
+    it("replay survives definition/stock changes but a different intention conflicts", async function replay() { const [a, b] = await pair(), bundle = await createBundle([a.idProduct, b.idProduct]); const q = await quote([{ kind: "BUNDLE", id: bundle.id, quantity: 1 }]), body = paymentBody(q), key = randomUUID(); const first = await api("post", "/sales/commercial", tenant, key).send(body); expect(first.status, first.text).toBe(201); await api("delete", "/bundles/" + bundle.id); await pool.query("UPDATE stock SET quantity=0 WHERE idBusiness=? AND idProduct IN (?)", [tenant.business.idBusiness, [a.idProduct, b.idProduct]]); const replay = await api("post", "/sales/commercial", tenant, key).send(body); expect(replay.status, replay.text).toBe(200); expect(replay.body.data.sale.idSale).toBe(first.body.data.sale.idSale); const changed = await api("post", "/sales/commercial", tenant, key).send({ ...body, items: [{ kind: "BUNDLE", id: bundle.id, quantity: 2 }] }); expect(changed.status).toBe(409); });
+    it("price or stock changed after quote is 409 with zero sales/payment/claim effects", async function requote() { const [a] = await pair(), q = await quote([{ kind: "PRODUCT", id: a.idProduct, quantity: 1 }]), key = randomUUID(); await pool.query("UPDATE products SET price_sale=21 WHERE idBusiness=? AND idProduct=?", [tenant.business.idBusiness, a.idProduct]); const response = await api("post", "/sales/commercial", tenant, key).send(paymentBody(q)); expect(response.status).toBe(409); expect(response.body.code).toBe("COMMERCIAL_REQUOTE_REQUIRED"); expect(await countRows("sales", "idBusiness=? AND idempotency_key=?", [tenant.business.idBusiness, key])).toBe(0); expect(await countRows("commercial_sale_requests", "idBusiness=? AND idempotency_key=?", [tenant.business.idBusiness, key])).toBe(0); });
+    it("competing commits cannot make stock negative", async function concurrent() { const [a, b] = await pair(), bundle = await createBundle([a.idProduct, b.idProduct]); await pool.query("UPDATE stock SET quantity=CASE WHEN idProduct=? THEN 2 ELSE 1 END WHERE idBusiness=? AND idProduct IN (?)", [a.idProduct, tenant.business.idBusiness, [a.idProduct, b.idProduct]]); const q = await quote([{ kind: "BUNDLE", id: bundle.id, quantity: 1 }]); const responses = await Promise.all([api("post", "/sales/commercial", tenant, randomUUID()).send(paymentBody(q)), api("post", "/sales/commercial", tenant, randomUUID()).send(paymentBody(q))]); expect(responses.filter(r => r.status === 201)).toHaveLength(1); expect(responses.filter(r => r.status === 409)).toHaveLength(1); expect(Number((await querySingleRow<RowDataPacket>("SELECT MIN(quantity) AS n FROM stock WHERE idBusiness=? AND idProduct IN (?)", [tenant.business.idBusiness, [a.idProduct, b.idProduct]]))?.n)).toBe(0); });
+    it("same-key concurrent requests produce one economic sale", async function keyRace() { const [a] = await pair(), q = await quote([{ kind: "PRODUCT", id: a.idProduct, quantity: 1 }]), key = randomUUID(); const responses = await Promise.all([api("post", "/sales/commercial", tenant, key).send(paymentBody(q)), api("post", "/sales/commercial", tenant, key).send(paymentBody(q))]); expect(responses.every(r => r.status === 201 || r.status === 200)).toBe(true); expect(new Set(responses.map(r => r.body.data.sale.idSale)).size).toBe(1); expect(await countRows("sales", "idBusiness=? AND idempotency_key=?", [tenant.business.idBusiness, key])).toBe(1); });
+    it("wrong payment aborts entire transaction including idempotency claim", async function payment() { const [a] = await pair(), q = await quote([{ kind: "PRODUCT", id: a.idProduct, quantity: 1 }]), key = randomUUID(); const response = await api("post", "/sales/commercial", tenant, key).send({ ...paymentBody(q), payments: [{ idPaymentMethod: tenant.cashPaymentMethod.idPaymentMethod, amount: 19, status: "CONFIRMED" }] }); expect(response.status).toBe(400); expect(await countRows("commercial_sale_requests", "idBusiness=? AND idempotency_key=?", [tenant.business.idBusiness, key])).toBe(0); });
+    it("legacy sale still accepts its exact payload and captures current cost", async function legacy() { const [a] = await pair(), key = randomUUID(); const response = await api("post", "/sales", tenant, key).send({ idDeposit: tenant.defaultDeposit.idDeposit, idCashSession: cashId, subtotal: 19, discountTotal: 0, total: 19, items: [{ idProduct: a.idProduct, quantity: 1, unitPrice: 19, discount: 0, total: 19 }], payments: [{ idPaymentMethod: tenant.cashPaymentMethod.idPaymentMethod, amount: 19, status: "CONFIRMED" }] }); expect(response.status, response.text).toBe(201); const cost = await querySingleRow<RowDataPacket>("SELECT unit_cost_snapshot FROM sale_details WHERE idBusiness=? AND idSale=?", [tenant.business.idBusiness, response.body.data.idSale]); expect(Number(cost?.unit_cost_snapshot)).toBe(10); });
+    it("returns an individual component at its assigned net; cancellation preserves snapshots", async function refund() { const [a, b] = await pair(), bundle = await createBundle([a.idProduct, b.idProduct]); const q = await quote([{ kind: "BUNDLE", id: bundle.id, quantity: 1 }]), sale = await api("post", "/sales/commercial", tenant, randomUUID()).send(paymentBody(q)); expect(sale.status, sale.text).toBe(201); const dto = sale.body.data.sale; const line = dto.items[0]; const result = await api("post", `/sales/${dto.idSale}/returns`, tenant, randomUUID()).send({ reason: "QA component", idCashSession: cashId, items: [{ idSaleDetail: line.idSaleDetail, quantity: line.quantity, restock: true }], refunds: [{ idSalePayment: dto.payments[0].idSalePayment, amount: line.total }] }); expect(result.status, result.text).toBe(201); expect((await api("patch", `/sales/${dto.idSale}/cancel`)).status).toBe(409); expect(await countRows("sale_commercial_lines", "idBusiness=? AND idSaleDetail=?", [tenant.business.idBusiness, line.idSaleDetail])).toBe(1); });
+    it("new Sale uses the same server instant for quote/number/header across local day", async function utc() {
+        const [a] = await pair(), clock = vi.spyOn(operationClock, "operationNow").mockReturnValue(new Date("2026-12-05T00:15:00Z"));
+        try {
+            const q = await quote([{ kind: "PRODUCT", id: a.idProduct, quantity: 1 }]);
+            const response = await api("post", "/sales/commercial", tenant, randomUUID()).send(paymentBody(q));
+            expect(response.status, response.text).toBe(201);
+            expect(response.body.data.sale.saleDate).toBe("2026-12-05T00:15:00.000Z");
+            expect(response.body.data.sale.saleNumber).toMatch(/^VTA-20261204-/);
+        }
+        finally {
+            clock.mockRestore();
+        }
+    });
+    it("capacity sums complete deposits, never global component sums", async function coLocation() { const [a, b] = await pair(), bundle = await createBundle([a.idProduct, b.idProduct]); const depot = await createDepositFixture(tenant.business.idBusiness); await pool.query("UPDATE stock SET quantity=0 WHERE idBusiness=? AND idProduct=?", [tenant.business.idBusiness, b.idProduct]); await pool.query("INSERT INTO stock (idBusiness,idProduct,idDeposit,quantity) VALUES (?,?,?,100)", [tenant.business.idBusiness, b.idProduct, depot.idDeposit]); let response = await request(getTestApp()).get("/api/public/catalog/bundles/" + bundle.payload.slug); expect(response.body.data.stockAvailable).toBe(0); await pool.query("INSERT INTO stock (idBusiness,idProduct,idDeposit,quantity) VALUES (?,?,?,20)", [tenant.business.idBusiness, a.idProduct, depot.idDeposit]); response = await request(getTestApp()).get("/api/public/catalog/bundles/" + bundle.payload.slug); expect(response.body.data.stockAvailable).toBe(10); await pool.query("UPDATE stock SET quantity=6 WHERE idBusiness=? AND idProduct=? AND idDeposit=?", [tenant.business.idBusiness, b.idProduct, tenant.defaultDeposit.idDeposit]); response = await request(getTestApp()).get("/api/public/catalog/bundles/" + bundle.payload.slug); expect(response.body.data.stockAvailable).toBe(16); });
+    it("cancellation restores only physical demand and keeps immutable groups/cost", async function cancellation() {
+        const [a, b] = await pair(), bundle = await createBundle([a.idProduct, b.idProduct]), q = await quote([{ kind: "BUNDLE", id: bundle.id, quantity: 1 }]);
+        const response = await api("post", "/sales/commercial", tenant, randomUUID()).send(paymentBody(q));
+        expect(response.status, response.text).toBe(201);
+        const id = response.body.data.sale.idSale;
+        const before = await countRows("sale_commercial_lines", "idBusiness=? AND idSaleDetail IN (SELECT idSaleDetail FROM sale_details WHERE idBusiness=? AND idSale=?)", [tenant.business.idBusiness, tenant.business.idBusiness, id]);
+        await pool.query("UPDATE products SET price_cost=99 WHERE idBusiness=? AND idProduct IN (?)", [tenant.business.idBusiness, [a.idProduct, b.idProduct]]);
+        const costs = await api("get", `/sales/${id}/commercial-costs`);
+        expect(costs.status).toBe(200);
+        expect(costs.body.data.every((l: {
+            unitCost: number;
+        }) => l.unitCost === 10)).toBe(true);
+        expect((await api("patch", `/sales/${id}/cancel`)).status).toBe(200);
+        const [balances] = await pool.query<RowDataPacket[]>("SELECT quantity FROM stock WHERE idBusiness=? AND idProduct IN (?)", [tenant.business.idBusiness, [a.idProduct, b.idProduct]]);
+        expect(balances.every(r => Number(r.quantity) === 100)).toBe(true);
+        expect(await countRows("sale_commercial_lines", "idBusiness=? AND idSaleDetail IN (SELECT idSaleDetail FROM sale_details WHERE idBusiness=? AND idSale=?)", [tenant.business.idBusiness, tenant.business.idBusiness, id])).toBe(before);
+    });
+    it("Dashboard and ticket count one commercial header with correct physical total", async function metrics() { const [a, b] = await pair(), bundle = await createBundle([a.idProduct, b.idProduct]); const before = await api("get", "/dashboard/metrics"), q = await quote([{ kind: "BUNDLE", id: bundle.id, quantity: 1 }]); const sale = await api("post", "/sales/commercial", tenant, randomUUID()).send(paymentBody(q)); expect(sale.status, sale.text).toBe(201); const after = await api("get", "/dashboard/metrics"); expect(after.body.data.metrics.todaySalesTotal - before.body.data.metrics.todaySalesTotal).toBe(49); expect(after.body.data.metrics.todaySalesCount - before.body.data.metrics.todaySalesCount).toBe(1); const ticket = await api("get", `/tickets/sale/${sale.body.data.sale.idSale}`); expect(ticket.status, ticket.text).toBe(200); expect(ticket.body.data.sale.total).toBe(49); expect(ticket.body.data.sale.saleDate).toBe(sale.body.data.sale.saleDate); });
+    it("Order conversion preserves pact price even with live promotions and captures cost", async function orders() {
+        const [a] = await pair(), customer = await createCustomerFixture(tenant.business.idBusiness);
+        const promo = await api("post", "/product-promotions").send({ idProduct: a.idProduct, tier: "RETAIL", mode: "FIXED_PRICE", value: 18, enabled: true });
+        expect(promo.status).toBe(201);
+        const order = await api("post", "/orders", tenant, randomUUID()).send({ idCustomer: customer.idCustomer, idDeposit: tenant.defaultDeposit.idDeposit, fulfillmentType: "PICKUP", subtotal: 19, discountTotal: 0, deliveryFee: 0, total: 19, items: [{ idProduct: a.idProduct, quantity: 1, unitPrice: 19, discount: 0, total: 19 }] });
+        expect(order.status, order.text).toBe(201);
+        const id = order.body.data.idOrder;
+        for (const status of ["CONFIRMED", "PREPARING", "READY"])
+            expect((await api("patch", `/orders/${id}/status`).send({ status })).status).toBe(200);
+        const key = randomUUID(), body = { idCashSession: cashId, payments: [{ idPaymentMethod: tenant.cashPaymentMethod.idPaymentMethod, amount: 19, status: "CONFIRMED" }] };
+        const response = await api("post", `/orders/${id}/convert-to-sale`, tenant, key).send(body);
+        expect(response.status, response.text).toBeLessThan(300);
+        const sale = response.body.data.sale ?? response.body.data;
+        expect(sale.total).toBe(19);
+        const cost = await querySingleRow<RowDataPacket>("SELECT unit_cost_snapshot FROM sale_details WHERE idBusiness=? AND idSale=?", [tenant.business.idBusiness, sale.idSale]);
+        expect(Number(cost?.unit_cost_snapshot)).toBe(10);
+        expect((await api("post", `/orders/${id}/convert-to-sale`, tenant, key).send(body)).status).toBeLessThan(300);
+    });
+    it("expiry between quote and commit requires requote without renewing the offer", async function expires() {
+        const [a] = await pair();
+        const promotion = await api("post", "/product-promotions").send({ idProduct: a.idProduct, tier: "RETAIL", mode: "FIXED_PRICE", value: 18, enabled: true, endsAt: "2090-01-01T00:00:00Z" });
+        expect(promotion.status, promotion.text).toBe(201);
+        const clock = vi.spyOn(operationClock, "operationNow").mockReturnValue(new Date("2089-12-31T23:59:59Z"));
+        try {
+            const q = await quote([{ kind: "PRODUCT", id: a.idProduct, quantity: 1 }]);
+            expect(q.quote.total).toBe(18);
+            clock.mockReturnValue(new Date("2090-01-01T00:00:00Z"));
+            const key = randomUUID();
+            const response = await api("post", "/sales/commercial", tenant, key).send(paymentBody(q));
+            expect(response.status).toBe(409);
+            expect(response.body.code).toBe("COMMERCIAL_REQUOTE_REQUIRED");
+            expect(await countRows("sales", "idBusiness=? AND idempotency_key=?", [tenant.business.idBusiness, key])).toBe(0);
+        }
+        finally {
+            clock.mockRestore();
+        }
+    });
+    it("explains actual public batch/list/count and overlap reads", async function explain() {
+        const publicSource = readFileSync(new URL("../../../modules/businesses-app/commercial/services/public-commercial.service.ts", import.meta.url), "utf8");
+        const batch = publicSource.match(/"SELECT pp\.\*[^"\n]+"/)?.[0];
+        const predicate = publicSource.match(/const predicate = `([\s\S]*?)`;/)?.[1];
+        if (!batch || !predicate)
+            throw new Error("Canonical queries moved; update this gate before running");
+        const now = operationClock.sqlUtc(new Date()), id = tenant.business.idBusiness;
+        const reads: {
+            sql: string;
+            args: unknown[];
+        }[] = [
+            { sql: JSON.parse(batch), args: [tenant.business.slug, [1, 2]] },
+            { sql: `SELECT COUNT(*) AS total ${predicate}`, args: [id, now, now, "", "", null, null] },
+            { sql: `SELECT b.idBundle ${predicate} ORDER BY b.name,b.idBundle LIMIT ? OFFSET ?`, args: [id, now, now, "", "", null, null, 20, 0] },
+            { sql: "SELECT * FROM product_promotions WHERE idBusiness=? AND idProduct IN (?) ORDER BY idProduct,idPromotion FOR UPDATE", args: [id, [1, 2]] },
+            { sql: "SELECT s.idDeposit,s.idProduct,s.quantity FROM stock s JOIN deposits d ON d.idBusiness=s.idBusiness AND d.idDeposit=s.idDeposit AND d.is_active=1 WHERE s.idBusiness=? AND s.idProduct IN (?) ORDER BY s.idDeposit,s.idProduct", args: [id, [1, 2]] }
+        ];
+        for (const query of reads) {
+            const [plan] = await pool.query<RowDataPacket[]>("EXPLAIN " + query.sql, query.args);
+            expect(plan.length).toBeGreaterThan(0);
+            console.info("COMMERCIAL_EXPLAIN", { query: query.sql, plan });
+        }
+    });
+});

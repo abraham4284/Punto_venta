@@ -4,6 +4,7 @@ import { requireBusinessContext } from "@/middlewares/requireBusinessContext.mid
 import { requireOperationalSubscription } from "@/middlewares/requireOperationalSubscription.middleware.js";
 import { requirePasswordChangeCompleted } from "@/middlewares/requirePasswordChange.middleware.js";
 
+import commercialRoutes from "./commercial/routes/commercial.routes.js";
 import authRoutes from "./auth/index.js";
 import businessRoutes from "./businesses/index.js";
 import businessUserRoutes from "./business-users/index.js";
@@ -68,6 +69,7 @@ businessesAppRoutes.use(cashRegisterRoutes);
 businessesAppRoutes.use(cashSessionRoutes);
 businessesAppRoutes.use(cashSettlementRoutes);
 businessesAppRoutes.use(cashMovementRoutes);
+businessesAppRoutes.use(commercialRoutes);
 businessesAppRoutes.use(saleRoutes);
 businessesAppRoutes.use(saleReturnRoutes);
 businessesAppRoutes.use(salePaymentRoutes);

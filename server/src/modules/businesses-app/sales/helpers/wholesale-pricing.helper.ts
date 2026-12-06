@@ -34,9 +34,10 @@ interface ProductRow extends RowDataPacket {
   unit_type: string;
 }
 
-/** Called only for a NEW header, inside its caller's transaction. Replay skips all effects. */
+/** Shared checks/locks. dryRun validates a quote without header or customer writes.
+ * Default mode applies effects only for a NEW header; replay skips this helper. */
 export async function applyWholesalePricing(
-  connection: PoolConnection, data: CreateSalePayload, idSale: number,
+  connection: PoolConnection, data: CreateSalePayload, idSale: number, dryRun = false,
 ): Promise<void> {
   if ((data.pricingType ?? "RETAIL") !== "WHOLESALE") return;
   if (!data.idCustomer) throw new WholesalePricingError("WHOLESALE_CUSTOMER_REQUIRED");
@@ -92,6 +93,7 @@ export async function applyWholesalePricing(
       : candidateUnitQuantity.gte(policy.wholesale_minimum_quantity!);
     if (!initialMinimumReached) throw new WholesalePricingError("WHOLESALE_MINIMUM_NOT_REACHED");
   }
+  if (dryRun) return;
   await connection.query(
     "UPDATE sales SET pricing_type = 'WHOLESALE' WHERE idBusiness = ? AND idSale = ?",
     [data.idBusiness, idSale],

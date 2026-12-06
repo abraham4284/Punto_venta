@@ -1,5 +1,8 @@
 # Precio manual RETAIL/WHOLESALE por producto — validación
 
+> Actualización posterior (2026-12-06): DEPLOYED / DB SYNCHRONIZED según operador, con smoke manual reportado. Las secciones originales conservan el estado al implementar; sus pendientes de rollout quedan sustituidos por la actualización operativa al final. Gate real UTC/EXPLAIN, diagnóstico Express y contraste histórico independiente NO ACREDITADOS. F1 comercial nueva no está incluida.
+
+
 **Estado vigente:** desde el ajuste del 2026-12-03, RETAIL y WHOLESALE admiten precio manual temporal por línea. La sección final documenta backend, transiciones bidireccionales y evidencias actuales (340/156 pruebas). Las secciones anteriores conservan la evidencia del primer alcance RETAIL; sus restricciones de WHOLESALE automático y frontend-only quedaron superadas por este ajuste.
 
 Implementado el 2026-12-03 en `dev`, HEAD inicial/final `8cc89bc` (feat(products): ampliar etiquetas e incluir foto del producto), árbol inicialmente limpio. La referencia histórica del prompt era distinta; se usó el checkout actual, sin cambios de rama ni operaciones Git de escritura.
@@ -131,3 +134,9 @@ feat(sales): permitir precio manual en ventas minoristas y mayoristas
 - Admitir unitPrice mayorista manual manteniendo elegibilidad por catálogo/unidades.
 - Retirar WHOLESALE_PRICE_MISMATCH y actualizar pruebas, contrato y evidencias.
 ```
+
+## Actualización operativa informada — 2026-12-06
+
+Según el contexto de auditoría remota aportado para F1: DEV `5930181819e4919c06e9d387a9f893c2a0d11551`, QA `1d9dd65bbdd4346904601200817d84ca6777fc10` y MASTER `0a34fbecd003cdbd17114155878866279e388364`, árbol común `827e50bbee6a7226d5e58602c8046fd74f6ddbde`; PR #198/#199 promovidos y Railway SUCCESS de Cajora API/frontend y API VITRUNO. No es una consulta remota ejecutada por Codex en esta fase. El checkout local inicial F1 limpio en dev / 5930181 sí fue verificado.
+
+Operador confirma UTC y precio manual RETAIL/WHOLESALE **DEPLOYED**, pruebas manuales satisfactorias y DB Local / Test/QA / Producción **DB SYNCHRONIZED**, incluidos sales, purchases, dashboard, orders, cash_sessions y cash_settlements UTC. Sustituye los pendientes anteriores de aplicación/despliegue de esas dos funcionalidades. No acredita gate HTTP/MySQL/EXPLAIN UTC, medición de sesión Express, contraste histórico independiente ni fronteras reales: **NO ACREDITADOS**, permanecen pendientes. Pruebas DB-free/builds/QA de la implementación anterior conservan sus evidencias y fechas originales; esta confirmación no significa que se repitieron. ADR-014 sigue vigente. F1 comercial nueva no está desplegada ni sincronizada por esta confirmación.

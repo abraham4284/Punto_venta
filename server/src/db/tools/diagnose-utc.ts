@@ -9,7 +9,7 @@ const clockSql = `SELECT NOW() AS session_now, UTC_TIMESTAMP() AS utc_now,
   @@system_time_zone AS system_timezone, VERSION() AS database_version,
   DATABASE() = ? AS expected_database,
   TIMESTAMPDIFF(SECOND,UTC_TIMESTAMP(),NOW()) AS offset_seconds`;
-const routines = [["sales", "sp_create_sale"], ["purchases", "sp_create_purchase"], ["sales", "sp_get_sales"], ["purchases", "sp_get_purchases_by_business"], ["dashboard", "sp_get_dashboard_metrics"], ["dashboard", "sp_get_dashboard_charts_and_lists"], ["orders", "sp_order_list"], ["cash_sessions", "sp_cash_session_list"], ["cash_settlements", "sp_cash_settlements_list"]];
+const routines = [["sales", "sp_create_sale"], ["sales", "sp_create_sale_detail_and_discount_stock"], ["purchases", "sp_create_purchase"], ["sales", "sp_get_sales"], ["purchases", "sp_get_purchases_by_business"], ["dashboard", "sp_get_dashboard_metrics"], ["dashboard", "sp_get_dashboard_charts_and_lists"], ["orders", "sp_order_list"], ["cash_sessions", "sp_cash_session_list"], ["cash_settlements", "sp_cash_settlements_list"]];
 function normalize(value: string) { return value.replace(/\s+/g, " ").trim().toLowerCase(); }
 async function main() {
   const core = Reflect.get(pool, "pool") as { config?: { connectionConfig?: { timezone?: string } } };

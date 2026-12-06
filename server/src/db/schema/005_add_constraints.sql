@@ -128,6 +128,15 @@ CALL sp_add_check_if_not_exists('businesses', 'chk_business_wholesale', 'ALTER T
 CALL sp_add_check_if_not_exists('customers', 'chk_customer_pricing_tier', 'ALTER TABLE customers ADD CONSTRAINT chk_customer_pricing_tier CHECK ((pricing_tier = ''RETAIL'' AND wholesale_since IS NULL) OR (pricing_tier = ''WHOLESALE'' AND wholesale_since IS NOT NULL))');
 CALL sp_add_check_if_not_exists('sales', 'chk_sale_wholesale_customer', 'ALTER TABLE sales ADD CONSTRAINT chk_sale_wholesale_customer CHECK (pricing_type IS NULL OR pricing_type <> ''WHOLESALE'' OR idCustomer IS NOT NULL)');
 
+
+-- F1 commercial integrity.
+CALL sp_add_check_if_not_exists('product_bundles', 'chk_product_bundles_window', 'ALTER TABLE product_bundles ADD CONSTRAINT chk_product_bundles_window CHECK (enabled IN (0,1) AND published IN (0,1) AND show_countdown IN (0,1) AND (show_countdown=0 OR ends_at IS NOT NULL) AND (starts_at IS NULL OR ends_at IS NULL OR ends_at>starts_at) AND revision>0)');
+CALL sp_add_check_if_not_exists('product_promotions', 'chk_product_promotions_window', 'ALTER TABLE product_promotions ADD CONSTRAINT chk_product_promotions_window CHECK (enabled IN (0,1) AND published IN (0,1) AND show_countdown IN (0,1) AND (show_countdown=0 OR ends_at IS NOT NULL) AND (starts_at IS NULL OR ends_at IS NULL OR ends_at>starts_at) AND revision>0)');
+CALL sp_add_check_if_not_exists('product_bundles', 'chk_bundle_mode', 'ALTER TABLE product_bundles ADD CONSTRAINT chk_bundle_mode CHECK (mode IN (''AUTO_RETAIL'',''AUTO_WHOLESALE'',''FIXED_PRICE'') AND ((mode=''FIXED_PRICE'' AND fixed_price IS NOT NULL AND fixed_price>0) OR (mode<>''FIXED_PRICE'' AND fixed_price IS NULL)))');
+CALL sp_add_check_if_not_exists('product_bundle_items', 'chk_bundle_quantity', 'ALTER TABLE product_bundle_items ADD CONSTRAINT chk_bundle_quantity CHECK (quantity>0 AND quantity<=1000000)');
+CALL sp_add_check_if_not_exists('product_promotions', 'chk_promotion_mode', 'ALTER TABLE product_promotions ADD CONSTRAINT chk_promotion_mode CHECK (tier IN (''RETAIL'',''WHOLESALE'') AND mode IN (''FIXED_PRICE'',''PERCENTAGE'') AND value>0 AND (mode<>''PERCENTAGE'' OR value<100))');
+CALL sp_add_check_if_not_exists('sale_details', 'chk_sale_detail_cost', 'ALTER TABLE sale_details ADD CONSTRAINT chk_sale_detail_cost CHECK (unit_cost_snapshot IS NULL OR unit_cost_snapshot>=0)');
+CALL sp_add_check_if_not_exists('sale_commercial_lines', 'chk_commercial_origin', 'ALTER TABLE sale_commercial_lines ADD CONSTRAINT chk_commercial_origin CHECK (price_origin IN (''BASE'',''MANUAL'',''PROMOTION'',''BUNDLE'') AND base_unit_price>0 AND ((price_origin=''PROMOTION'' AND promotion_snapshot IS NOT NULL) OR (price_origin<>''PROMOTION'' AND promotion_snapshot IS NULL)) AND ((price_origin=''BUNDLE'' AND bundle_snapshot IS NOT NULL AND group_key IS NOT NULL) OR (price_origin<>''BUNDLE'' AND bundle_snapshot IS NULL AND group_key IS NULL)))');
 DROP PROCEDURE IF EXISTS sp_add_check_if_not_exists;
 DROP PROCEDURE IF EXISTS sp_rename_column_if_exists;
 DROP PROCEDURE IF EXISTS sp_drop_check_if_exists;

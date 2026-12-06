@@ -516,6 +516,7 @@ CREATE TABLE IF NOT EXISTS `sale_details` (
   `idBusiness` int NOT NULL,
   `idSale` int NOT NULL,
   `idProduct` int NOT NULL,
+  `unit_cost_snapshot` decimal(18,2) DEFAULT NULL,
   `quantity` decimal(18,2) NOT NULL,
   `unit_price` decimal(18,2) NOT NULL,
   `discount_amount` decimal(18,2) NOT NULL DEFAULT '0.00',
@@ -713,6 +714,80 @@ CREATE TABLE IF NOT EXISTS sale_refunds (
   amount DECIMAL(18,2) NOT NULL, idCashSession BIGINT NULL, idCashMovement BIGINT NULL,
   reference VARCHAR(150) NULL, observation VARCHAR(500) NULL,
   created_by_user_id INT NOT NULL, created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+-- F1 commercial definitions: no separate stock or economic revenue rows.
+CREATE TABLE IF NOT EXISTS product_bundles (
+  idBundle INT NOT NULL AUTO_INCREMENT,
+  idBusiness INT NOT NULL,
+  name VARCHAR(160) NOT NULL,
+  slug VARCHAR(160) NOT NULL,
+  description VARCHAR(2000) NULL,
+  image_url VARCHAR(2048) NULL,
+  mode VARCHAR(20) NOT NULL,
+  fixed_price DECIMAL(18,2) NULL,
+  enabled TINYINT NOT NULL DEFAULT 0,
+  published TINYINT NOT NULL DEFAULT 0,
+  starts_at DATETIME NULL,
+  ends_at DATETIME NULL,
+  show_countdown TINYINT NOT NULL DEFAULT 0,
+  revision INT NOT NULL DEFAULT 1,
+  created_by_user_id INT NOT NULL,
+  updated_by_user_id INT NOT NULL,
+  created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  updated_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+  PRIMARY KEY (idBundle),
+  UNIQUE KEY uq_bundle_business_id (idBusiness,idBundle),
+  UNIQUE KEY uq_bundle_slug (idBusiness,slug),
+  KEY ix_bundle_public (idBusiness,enabled,published,starts_at,ends_at,idBundle)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+CREATE TABLE IF NOT EXISTS product_bundle_items (
+  idBusiness INT NOT NULL,
+  idBundle INT NOT NULL,
+  idProduct INT NOT NULL,
+  quantity INT NOT NULL,
+  PRIMARY KEY (idBusiness,idBundle,idProduct),
+  KEY ix_bundle_product (idBusiness,idProduct)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+CREATE TABLE IF NOT EXISTS product_promotions (
+  idPromotion INT NOT NULL AUTO_INCREMENT,
+  idBusiness INT NOT NULL,
+  idProduct INT NOT NULL,
+  tier VARCHAR(20) NOT NULL,
+  mode VARCHAR(20) NOT NULL,
+  value DECIMAL(18,2) NOT NULL,
+  enabled TINYINT NOT NULL DEFAULT 0,
+  published TINYINT NOT NULL DEFAULT 0,
+  starts_at DATETIME NULL,
+  ends_at DATETIME NULL,
+  show_countdown TINYINT NOT NULL DEFAULT 0,
+  revision INT NOT NULL DEFAULT 1,
+  created_by_user_id INT NOT NULL,
+  updated_by_user_id INT NOT NULL,
+  created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  updated_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+  PRIMARY KEY (idPromotion),
+  UNIQUE KEY uq_promotion_business_id (idBusiness,idPromotion),
+  KEY ix_promotion_product_window (idBusiness,idProduct,tier,enabled,starts_at,ends_at)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+CREATE TABLE IF NOT EXISTS commercial_sale_requests (
+  idBusiness INT NOT NULL,
+  idempotency_key VARCHAR(64) NOT NULL,
+  fingerprint CHAR(64) NOT NULL,
+  idSale INT NULL,
+  created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  PRIMARY KEY (idBusiness,idempotency_key),
+  UNIQUE KEY uq_commercial_sale (idBusiness,idSale)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+CREATE TABLE IF NOT EXISTS sale_commercial_lines (
+  idBusiness INT NOT NULL,
+  idSaleDetail INT NOT NULL,
+  price_origin VARCHAR(20) NOT NULL,
+  base_unit_price DECIMAL(18,2) NOT NULL,
+  promotion_snapshot JSON NULL,
+  bundle_snapshot JSON NULL,
+  group_key VARCHAR(80) NULL,
+  PRIMARY KEY (idBusiness,idSaleDetail)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 /* ============================================================
@@ -1073,6 +1148,19 @@ CALL sp_add_foreign_key_if_not_exists('fk_refund_session', 'ALTER TABLE `sale_re
 CALL sp_add_foreign_key_if_not_exists('fk_refund_movement', 'ALTER TABLE `sale_refunds` ADD CONSTRAINT `fk_refund_movement` FOREIGN KEY (`idBusiness`, `idCashMovement`) REFERENCES `cash_movements` (`idBusiness`, `idCashMovement`) ON DELETE RESTRICT ON UPDATE RESTRICT');
 CALL sp_add_foreign_key_if_not_exists('fk_refund_actor', 'ALTER TABLE `sale_refunds` ADD CONSTRAINT `fk_refund_actor` FOREIGN KEY (`created_by_user_id`) REFERENCES `users` (`idUser`) ON DELETE RESTRICT ON UPDATE RESTRICT');
 
+
+-- F1 commercial integrity.
+CALL sp_add_foreign_key_if_not_exists('fk_bundle_business', 'ALTER TABLE product_bundles ADD CONSTRAINT fk_bundle_business FOREIGN KEY (idBusiness) REFERENCES businesses (idBusiness) ON DELETE RESTRICT ON UPDATE RESTRICT');
+CALL sp_add_foreign_key_if_not_exists('fk_bundle_item_bundle', 'ALTER TABLE product_bundle_items ADD CONSTRAINT fk_bundle_item_bundle FOREIGN KEY (idBusiness,idBundle) REFERENCES product_bundles (idBusiness,idBundle) ON DELETE RESTRICT ON UPDATE RESTRICT');
+CALL sp_add_foreign_key_if_not_exists('fk_bundle_item_product', 'ALTER TABLE product_bundle_items ADD CONSTRAINT fk_bundle_item_product FOREIGN KEY (idBusiness,idProduct) REFERENCES products (idBusiness,idProduct) ON DELETE RESTRICT ON UPDATE RESTRICT');
+CALL sp_add_foreign_key_if_not_exists('fk_promotion_product', 'ALTER TABLE product_promotions ADD CONSTRAINT fk_promotion_product FOREIGN KEY (idBusiness,idProduct) REFERENCES products (idBusiness,idProduct) ON DELETE RESTRICT ON UPDATE RESTRICT');
+CALL sp_add_foreign_key_if_not_exists('fk_commercial_request_business', 'ALTER TABLE commercial_sale_requests ADD CONSTRAINT fk_commercial_request_business FOREIGN KEY (idBusiness) REFERENCES businesses (idBusiness) ON DELETE RESTRICT ON UPDATE RESTRICT');
+CALL sp_add_foreign_key_if_not_exists('fk_commercial_request_sale', 'ALTER TABLE commercial_sale_requests ADD CONSTRAINT fk_commercial_request_sale FOREIGN KEY (idBusiness,idSale) REFERENCES sales (idBusiness,idSale) ON DELETE RESTRICT ON UPDATE RESTRICT');
+CALL sp_add_foreign_key_if_not_exists('fk_commercial_line_detail', 'ALTER TABLE sale_commercial_lines ADD CONSTRAINT fk_commercial_line_detail FOREIGN KEY (idBusiness,idSaleDetail) REFERENCES sale_details (idBusiness,idSaleDetail) ON DELETE RESTRICT ON UPDATE RESTRICT');
+CALL sp_add_foreign_key_if_not_exists('fk_bundle_created_by_user_id', 'ALTER TABLE product_bundles ADD CONSTRAINT fk_bundle_created_by_user_id FOREIGN KEY (idBusiness,created_by_user_id) REFERENCES business_users (idBusiness,idUser) ON DELETE RESTRICT ON UPDATE RESTRICT');
+CALL sp_add_foreign_key_if_not_exists('fk_bundle_updated_by_user_id', 'ALTER TABLE product_bundles ADD CONSTRAINT fk_bundle_updated_by_user_id FOREIGN KEY (idBusiness,updated_by_user_id) REFERENCES business_users (idBusiness,idUser) ON DELETE RESTRICT ON UPDATE RESTRICT');
+CALL sp_add_foreign_key_if_not_exists('fk_promotion_created_by_user_id', 'ALTER TABLE product_promotions ADD CONSTRAINT fk_promotion_created_by_user_id FOREIGN KEY (idBusiness,created_by_user_id) REFERENCES business_users (idBusiness,idUser) ON DELETE RESTRICT ON UPDATE RESTRICT');
+CALL sp_add_foreign_key_if_not_exists('fk_promotion_updated_by_user_id', 'ALTER TABLE product_promotions ADD CONSTRAINT fk_promotion_updated_by_user_id FOREIGN KEY (idBusiness,updated_by_user_id) REFERENCES business_users (idBusiness,idUser) ON DELETE RESTRICT ON UPDATE RESTRICT');
 DROP PROCEDURE IF EXISTS sp_add_foreign_key_if_not_exists;
 
 /* ============================================================
@@ -1213,6 +1301,15 @@ CALL sp_add_check_if_not_exists('businesses', 'chk_business_wholesale', 'ALTER T
 CALL sp_add_check_if_not_exists('customers', 'chk_customer_pricing_tier', 'ALTER TABLE customers ADD CONSTRAINT chk_customer_pricing_tier CHECK ((pricing_tier = ''RETAIL'' AND wholesale_since IS NULL) OR (pricing_tier = ''WHOLESALE'' AND wholesale_since IS NOT NULL))');
 CALL sp_add_check_if_not_exists('sales', 'chk_sale_wholesale_customer', 'ALTER TABLE sales ADD CONSTRAINT chk_sale_wholesale_customer CHECK (pricing_type IS NULL OR pricing_type <> ''WHOLESALE'' OR idCustomer IS NOT NULL)');
 
+
+-- F1 commercial integrity.
+CALL sp_add_check_if_not_exists('product_bundles', 'chk_product_bundles_window', 'ALTER TABLE product_bundles ADD CONSTRAINT chk_product_bundles_window CHECK (enabled IN (0,1) AND published IN (0,1) AND show_countdown IN (0,1) AND (show_countdown=0 OR ends_at IS NOT NULL) AND (starts_at IS NULL OR ends_at IS NULL OR ends_at>starts_at) AND revision>0)');
+CALL sp_add_check_if_not_exists('product_promotions', 'chk_product_promotions_window', 'ALTER TABLE product_promotions ADD CONSTRAINT chk_product_promotions_window CHECK (enabled IN (0,1) AND published IN (0,1) AND show_countdown IN (0,1) AND (show_countdown=0 OR ends_at IS NOT NULL) AND (starts_at IS NULL OR ends_at IS NULL OR ends_at>starts_at) AND revision>0)');
+CALL sp_add_check_if_not_exists('product_bundles', 'chk_bundle_mode', 'ALTER TABLE product_bundles ADD CONSTRAINT chk_bundle_mode CHECK (mode IN (''AUTO_RETAIL'',''AUTO_WHOLESALE'',''FIXED_PRICE'') AND ((mode=''FIXED_PRICE'' AND fixed_price IS NOT NULL AND fixed_price>0) OR (mode<>''FIXED_PRICE'' AND fixed_price IS NULL)))');
+CALL sp_add_check_if_not_exists('product_bundle_items', 'chk_bundle_quantity', 'ALTER TABLE product_bundle_items ADD CONSTRAINT chk_bundle_quantity CHECK (quantity>0 AND quantity<=1000000)');
+CALL sp_add_check_if_not_exists('product_promotions', 'chk_promotion_mode', 'ALTER TABLE product_promotions ADD CONSTRAINT chk_promotion_mode CHECK (tier IN (''RETAIL'',''WHOLESALE'') AND mode IN (''FIXED_PRICE'',''PERCENTAGE'') AND value>0 AND (mode<>''PERCENTAGE'' OR value<100))');
+CALL sp_add_check_if_not_exists('sale_details', 'chk_sale_detail_cost', 'ALTER TABLE sale_details ADD CONSTRAINT chk_sale_detail_cost CHECK (unit_cost_snapshot IS NULL OR unit_cost_snapshot>=0)');
+CALL sp_add_check_if_not_exists('sale_commercial_lines', 'chk_commercial_origin', 'ALTER TABLE sale_commercial_lines ADD CONSTRAINT chk_commercial_origin CHECK (price_origin IN (''BASE'',''MANUAL'',''PROMOTION'',''BUNDLE'') AND base_unit_price>0 AND ((price_origin=''PROMOTION'' AND promotion_snapshot IS NOT NULL) OR (price_origin<>''PROMOTION'' AND promotion_snapshot IS NULL)) AND ((price_origin=''BUNDLE'' AND bundle_snapshot IS NOT NULL AND group_key IS NOT NULL) OR (price_origin<>''BUNDLE'' AND bundle_snapshot IS NULL AND group_key IS NULL)))');
 DROP PROCEDURE IF EXISTS sp_add_check_if_not_exists;
 DROP PROCEDURE IF EXISTS sp_rename_column_if_exists;
 DROP PROCEDURE IF EXISTS sp_drop_check_if_exists;
@@ -1437,6 +1534,17 @@ INSERT INTO permissions (code, module, action, name, description, is_active) VAL
 ON DUPLICATE KEY UPDATE name = VALUES(name), description = VALUES(description), is_active = VALUES(is_active);
 INSERT IGNORE INTO role_permissions (role, idPermission)
 SELECT 'ADMIN', idPermission FROM permissions WHERE code IN ('sale_returns.view','sale_returns.create');
+
+-- F1 additive grants; never reset custom user overrides.
+INSERT IGNORE INTO permissions (code,module,action,name,description,is_active) VALUES
+('bundles.view','bundles','view','Ver combos','Consultar definiciones de combos',1),
+('bundles.manage','bundles','manage','Gestionar combos','Crear y editar combos',1),
+('product_promotions.view','product_promotions','view','Ver promociones','Consultar promociones de producto',1),
+('product_promotions.manage','product_promotions','manage','Gestionar promociones','Crear y editar promociones',1),
+('commercial.costs.view','commercial','costs_view','Ver costos comerciales','Costos y margenes de definiciones y ventas',1);
+INSERT IGNORE INTO role_permissions (role,idPermission)
+SELECT 'ADMIN',idPermission FROM permissions WHERE code IN ('bundles.view','bundles.manage','product_promotions.view','product_promotions.manage');
+-- Cost access: OWNER implicit; other roles require an explicit user grant.
 
 /* ============================================================
    END: seeds/002_permissions_and_role_permissions.sql
@@ -11830,6 +11938,9 @@ BEGIN
   LIMIT 1;
 
   IF v_idSale IS NOT NULL THEN
+    IF EXISTS (SELECT 1 FROM commercial_sale_requests WHERE idBusiness=p_idBusiness AND idSale=v_idSale) THEN
+      SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT='IDEMPOTENCY_KEY_CONFLICT';
+    END IF;
     IF NOT (v_existingOrder <=> p_idOrder) THEN
       SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'IDEMPOTENCY_KEY_CONFLICT';
     END IF;
@@ -11974,6 +12085,8 @@ CREATE PROCEDURE sp_create_sale_detail_and_discount_stock(
   IN p_total DECIMAL(18,2)
 )
 BEGIN
+  DECLARE v_detail_id INT;
+  DECLARE v_unit_cost DECIMAL(18,2);
   DECLARE v_current_quantity DECIMAL(18,2);
   DECLARE v_unit_type VARCHAR(20) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;
   DECLARE v_sale_number VARCHAR(50) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;
@@ -12005,6 +12118,12 @@ BEGIN
   ) THEN
     SIGNAL SQLSTATE '45000'
       SET MESSAGE_TEXT = 'El producto indicado no existe o esta inactivo';
+  END IF;
+
+  SELECT price_cost INTO v_unit_cost FROM products
+  WHERE idBusiness=p_idBusiness AND idProduct=p_idProduct AND is_active=1 FOR UPDATE;
+  IF v_unit_cost IS NULL THEN
+    SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'El producto indicado no existe o esta inactivo';
   END IF;
 
   SELECT s.quantity, p.unit_type
@@ -12041,7 +12160,8 @@ BEGIN
     quantity,
     unit_price,
     discount_amount,
-    subtotal
+    subtotal,
+    unit_cost_snapshot
   )
   VALUES (
     p_idBusiness,
@@ -12050,8 +12170,10 @@ BEGIN
     p_quantity,
     p_unit_price,
     p_discount,
-    p_total
+    p_total,
+    v_unit_cost
   );
+  SET v_detail_id = LAST_INSERT_ID();
 
   UPDATE stock
   SET
@@ -12088,7 +12210,7 @@ BEGIN
     NOW()
   );
 
-  SELECT p_idSale AS idSale;
+  SELECT p_idSale AS idSale, v_detail_id AS idSaleDetail;
 END$$
 
 DELIMITER ;

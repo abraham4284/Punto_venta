@@ -123,10 +123,28 @@ Migración 009 asigna AMOUNT a negocios existentes sin backfill de Customers/Sal
 
 ## ADR-014 — Instantes UTC y calendario comercial explícito
 
-Fecha: 2026-12-06. Estado: IMPLEMENTED / DB-FREE VALIDATED; gate real PREPARED / NOT RUN, rollout bloqueado por verificación histórica/entorno. Supersede ADR-012 como contrato activo; su evidencia y confirmación original del operador se conservan, sin atribuirles una medición del agente.
+Fecha: 2026-12-06. Estado original al implementar: IMPLEMENTED / DB-FREE VALIDATED; gate real PREPARED / NOT RUN, rollout entonces bloqueado por verificación histórica/entorno. Actualización posterior: DEPLOYED / DB SYNCHRONIZED según operador; gate real y verificación independiente siguen NO ACREDITADOS. Supersede ADR-012 como contrato activo; su evidencia y confirmación original del operador se conservan, sin atribuirles una medición del agente.
 
 DATETIME contiene instantes UTC por convención. mysql2 driver Z y barrera de sesión +00:00 son controles distintos; query/execute/getConnection esperan la inicialización en cada adquisición y descartan la conexión si falla. Evita listeners async sin espera y cubre reconexión/reset. No dateStrings global ni offset manual de tres horas. NOW/default/on-update conservados bajo sesión UTC evitan DDL innecesario.
 
 Un instante servidor por alta Sales/Purchases comparte cabecera/created_at/número, sin afectar fingerprint ni replay. IANA America/Argentina/Tucuman define días, números, filtros y límites mensuales/anuales generados en backend; SQL compara rangos sobre columnas. ISO Z para API y zona explícita para presentación. Períodos SaaS conservan calendario UTC; programaciones locales se convierten una vez, expiraciones conservan duración. No nueva librería, timezone por tenant ni migración de históricos.
 
 Medición phpMyAdmin y export sugieren históricos UTC, pero no demuestran Express ni campos manuales/sesiones. No activar globalmente el pool hasta contrastar históricos/escritores y ejecutar gate autorizado. Firmas incompatibles requieren ventana, respaldo y rollback conjunto de código/procedures, sin desplazamientos de datos. [Auditoría](utc-temporal-audit.md) · [Evidencia, alternativas y despliegue](utc-normalization-validation.md).
+
+## Actualización operativa informada — 2026-12-06
+
+Según el contexto de auditoría remota aportado para F1: DEV `5930181819e4919c06e9d387a9f893c2a0d11551`, QA `1d9dd65bbdd4346904601200817d84ca6777fc10` y MASTER `0a34fbecd003cdbd17114155878866279e388364`, árbol común `827e50bbee6a7226d5e58602c8046fd74f6ddbde`; PR #198/#199 promovidos y Railway SUCCESS de Cajora API/frontend y API VITRUNO. No es una consulta remota ejecutada por Codex en esta fase. El checkout local inicial F1 limpio en dev / 5930181 sí fue verificado.
+
+Operador confirma UTC y precio manual RETAIL/WHOLESALE **DEPLOYED**, pruebas manuales satisfactorias y DB Local / Test/QA / Producción **DB SYNCHRONIZED**, incluidos sales, purchases, dashboard, orders, cash_sessions y cash_settlements UTC. Sustituye los pendientes anteriores de aplicación/despliegue de esas dos funcionalidades. No acredita gate HTTP/MySQL/EXPLAIN UTC, medición de sesión Express, contraste histórico independiente ni fronteras reales: **NO ACREDITADOS**, permanecen pendientes. Pruebas DB-free/builds/QA de la implementación anterior conservan sus evidencias y fechas originales; esta confirmación no significa que se repitieron. ADR-014 sigue vigente. F1 comercial nueva no está desplegada ni sincronizada por esta confirmación.
+
+## ADR-015 — Comercial opt-in, físicos como única economía y snapshots inmutables
+
+Fecha: 2026-12-06. Estado: implementado backend, DB-free validado; SQL/rollout nuevos pendientes y gate real preparado, no ejecutado.
+
+Combos y promociones son definiciones tenant-safe independientes de Products. Nunca productos ficticios, stock separado ni cambio de maestros. Publicación/habilitación default false permite desplegar F1 con consumidores legacy; no activar antes de F2/F3 compatibles y validación. Legacy/Orders conserva precios explícitos/pactados. Nuevo quote/commit comercial directo resuelve autoridad servidor y revalida bajo una transacción, reutilizando Sales y checks mayoristas (dry-run sin efectos en quote).
+
+Asignación de combo por mayores restos en centavos y grupos de unidades con precios positivos exactos, referidos a maestros RETAIL o WHOLESALE según modo. No descuento artificial ni segunda fila de facturación. Físicos siguen en sale_details: devoluciones parciales/cancelación/caja/ticket/dashboard mantienen sus invariantes. Costos de catálogo capturados bajo lock para toda nueva venta, incluido legacy/Order; históricos NULL sin backfill. Grupos/reglas/asignación conservan snapshots, costo de grupo derivable de físicos.
+
+Idempotencia comercial usa claim/huella de intención propio y namespace protegido ante legacy/Order; replay precede a re-cotización y no depende de costos/reloj actuales. No refactorizar idempotencia legacy por conveniencia. Conserva firmas SQL 14/9; detalle devuelve idSaleDetail adicional interno. API pública aditiva sin costos ni sustitución de precios base; no-store y revalidación por servidor. Capacidad global de combo suma capacidades por depósitos completos, no min de stock agregado. Sin reserva ni garantía conjunta de carrito global.
+
+Decisiones/límites, errores, locks y handoff reales en [contrato comercial](../server/docs/commercial-pricing.md); SQL/rollback y evidencia en [validación F1 comercial](f1-commercial-pricing-backend-validation.md). ADR-014 no se modifica en su contrato temporal.
