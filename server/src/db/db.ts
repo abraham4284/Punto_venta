@@ -1,4 +1,5 @@
 import { createPool } from "mysql2/promise";
+import { utcSessionPool } from "./utc-pool.js";
 import dotenv from "dotenv";
 
 dotenv.config({ quiet: true });
@@ -13,7 +14,8 @@ if (!DB_HOST || !DB_USER || !DB_PASSWORD || !DB_NAME) {
   throw new Error("Faltan variables de entorno de conexion a MySQL");
 }
 
-export const pool = createPool({
+export const pool = utcSessionPool(createPool({
+  timezone: "Z",
   host: DB_HOST,
   port: DB_PORT,
   user: DB_USER,
@@ -25,23 +27,4 @@ export const pool = createPool({
   connectTimeout: 10000,
   enableKeepAlive: true,
   keepAliveInitialDelay: 0,
-});
-
-(async function testDatabaseConnection(): Promise<void> {
-  try {
-    const connection = await pool.getConnection();
-
-    if (process.env.NODE_ENV !== "production" && process.env.NODE_ENV !== "test") {
-      console.log("DB conectada correctamente a MySQL");
-    }
-
-    connection.release();
-  } catch (error) {
-    const message =
-      error instanceof Error ? error.message : "Error desconocido de conexion";
-    console.error({
-      code: "DB_CONNECTION_ERROR",
-      message,
-    });
-  }
-})();
+}));

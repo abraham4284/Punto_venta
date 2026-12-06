@@ -16,7 +16,7 @@ const severityLabels: Record<PlatformNotificationSeverity, string> = {
 };
 
 const formatDate = (value: string) =>
-  new Intl.DateTimeFormat("es-AR", {
+  new Intl.DateTimeFormat("es-AR", { timeZone: "UTC", hourCycle: "h23",
     dateStyle: "short",
     timeStyle: "short",
   }).format(new Date(value));

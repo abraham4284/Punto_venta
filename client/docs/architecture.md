@@ -61,3 +61,7 @@ ProductEntrySection reemplaza selector libre por indicador/motivo/progreso. El p
 Submit envia RETAIL/WHOLESALE explicitamente; SALE solo queda como enum visual legacy del picker. Conserva pagos manuales y balance; pago unico implicito se adapta. Mutex cubre validacion de caja/envio; UUID/fingerprint conserva intento sin cambios en red/500/concurrencia. Error pricing refresca negocio/cliente/productos, anuncia cambios y exige nueva confirmacion; fallo de refresh bloquea. Exito mayorista refresca Customers para reconocer promocion en la siguiente venta. Backend sigue siendo autoridad.
 
 SaleDetailsView muestra precio historico: Minorista/Mayorista/No registrado, sin inferir desde cliente actual. POS requiere lectura business.view existente (incluida inicialmente para SELLER); no se amplian permisos. Sin backend/SQL/Orders/Returns/VITRUNO ni SalePrintDocument. [Evidencias](../../docs/f10-2-wholesale-pricing-admin-frontend-validation.md).
+
+## Convención temporal UTC (2026-12-06)
+
+Instantes ISO con zona se presentan con helpers/businessDate y zona BUSINESS explícita; filtros YYYY-MM-DD son civiles y viajan sin conversión del navegador. datetime-local BUSINESS se convierte a ISO una vez; SaaS usa UTC explícito. [Contrato y validación](../../docs/utc-normalization-validation.md).

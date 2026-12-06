@@ -44,3 +44,7 @@ node --test scripts/wholesale-price-visibility.test.mjs scripts/wholesale-pricin
 [scripts/wholesale-price-visibility.test.mjs](../scripts/wholesale-price-visibility.test.mjs) agrega 20 tests persistentes de render de los componentes reales: labels/importes, badge aplicado, mayorista ausente/invalido, bloqueo requerido, costo conservado y wrapper con scroll. Usa node:test, React SSR y TypeScript existentes; sin dependencias nuevas ni backend/DB. Para renderizar resultados del modal en SSR se inicializan exclusivamente sus dos estados de busqueda con el texto de fixture, porque SSR no ejecuta efectos. Esto no prueba debounce, eventos ni lifecycle. Suite conjunta: 91/91 aprobados, incluidos los 71 tests F10.2 de pricing/payload.
 
 Build y ESLint de los dos componentes aprobados; lint global no ejecutado. QA adicional con componentes reales en Chrome headless y fixtures locales: 15/15 escenarios desktop/tablet/mobile 390x844, incluidos foco inicial, busqueda, bloqueo, precios y desplazamiento horizontal de tabla. Capturas inspeccionadas; sin API/DB real ni dispositivo fisico, no constituye E2E de la app. Harness temporal retirado y servidor detenido; [evidencia y limites](../../docs/f10-2-1-wholesale-price-visibility-validation.md).
+
+## Convención temporal UTC (2026-12-06)
+
+UTC: `node --test scripts/business-date.test.mjs`; matriz de proceso y QA navegador UTC/Tucumán/Tokyo con fixtures. Límites de API/DB/impresión y pruebas reales pendientes en [validación UTC](../../docs/utc-normalization-validation.md).

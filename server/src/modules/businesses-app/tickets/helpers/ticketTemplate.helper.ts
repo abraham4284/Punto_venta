@@ -1,3 +1,4 @@
+import { BUSINESS_TIME_ZONE } from "@/helpers/business-time.helper.js";
 import type { SaleTicketData, SaleTicketItem } from "../types/index.js";
 
 function escapeHtml(value: string | number | null | undefined): string {
@@ -18,6 +19,7 @@ function formatMoney(value: number): string {
 
 function formatDate(value: Date): string {
   return new Intl.DateTimeFormat("es-AR", {
+    timeZone: BUSINESS_TIME_ZONE, hourCycle: "h23",
     dateStyle: "short",
     timeStyle: "short",
   }).format(new Date(value));

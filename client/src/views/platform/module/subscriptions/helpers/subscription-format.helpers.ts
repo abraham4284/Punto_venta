@@ -22,7 +22,7 @@ export const formatDate = (value?: string | null) => {
   const date = new Date(value);
   if (Number.isNaN(date.getTime())) return "-";
 
-  return new Intl.DateTimeFormat("es-AR", {
+  return new Intl.DateTimeFormat("es-AR", { timeZone: "UTC", hourCycle: "h23",
     day: "2-digit",
     month: "2-digit",
     year: "numeric",
@@ -34,7 +34,7 @@ export const formatDateTime = (value?: string | null) => {
   const date = new Date(value);
   if (Number.isNaN(date.getTime())) return "-";
 
-  return new Intl.DateTimeFormat("es-AR", {
+  return new Intl.DateTimeFormat("es-AR", { timeZone: "UTC", hourCycle: "h23",
     day: "2-digit",
     month: "2-digit",
     year: "numeric",

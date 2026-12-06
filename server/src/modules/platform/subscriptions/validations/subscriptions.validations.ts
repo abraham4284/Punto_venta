@@ -1,3 +1,4 @@
+import { sqlUtc, sqlUtcToDate, scheduledInstant } from "@/helpers/business-time.helper.js";
 import { z } from "zod";
 
 function nullableTrimmedString(max: number) {
@@ -37,23 +38,8 @@ function nullablePositiveInteger(field: string) {
     .optional());
 }
 
-function padDatePart(value: number): string {
-  return String(value).padStart(2, "0");
-}
-
-function formatDateForMysql(date: Date): string {
-  return [
-    date.getFullYear(),
-    padDatePart(date.getMonth() + 1),
-    padDatePart(date.getDate()),
-  ].join("-")
-    + " "
-    + [
-      padDatePart(date.getHours()),
-      padDatePart(date.getMinutes()),
-      padDatePart(date.getSeconds()),
-    ].join(":");
-}
+// SaaS periods are UTC civil boundaries, distinct from a store's calendar.
+function formatDateForMysql(date: Date): string { return sqlUtc(date); }
 
 function normalizeDateTimeInput(value: unknown, endOfDay = false): unknown {
   if (value === "" || value === null || value === undefined) return undefined;
@@ -84,17 +70,16 @@ function normalizeDateTimeInput(value: unknown, endOfDay = false): unknown {
     return cleanValue.length === 16 ? `${cleanValue}:00` : cleanValue;
   }
 
-  const parsedDate = new Date(cleanValue);
-
-  if (Number.isNaN(parsedDate.getTime())) return cleanValue;
-
-  return formatDateForMysql(parsedDate);
+  // Only zoned ISO may be parsed as an instant; never rely on Node's local parser.
+  if (!/(Z|[+-]\d{2}:\d{2})$/.test(cleanValue)) return cleanValue;
+  try { return formatDateForMysql(scheduledInstant(cleanValue)); }
+  catch { return cleanValue; }
 }
 
 function dateTimeField(message: string, endOfDay = false) {
   return z.preprocess(function normalizeDate(value) {
     return normalizeDateTimeInput(value, endOfDay);
-  }, z.string().regex(/^\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}$/, message));
+  }, z.string().refine(function valid(value) { try { sqlUtcToDate(value); return true; } catch { return false; } }, message));
 }
 
 const optionalBoolean = z.preprocess(function normalizeBoolean(value) {
@@ -106,7 +91,7 @@ const optionalBoolean = z.preprocess(function normalizeBoolean(value) {
 
 const optionalDateString = z.preprocess(function normalizeDate(value) {
   return normalizeDateTimeInput(value);
-}, z.string().regex(/^\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}$/, "La fecha debe ser valida").optional());
+}, z.string().refine(function valid(value) { try { sqlUtcToDate(value); return true; } catch { return false; } }, "La fecha debe ser valida").optional());
 
 export const paginationQuerySchema = z.object({
   page: z.coerce.number().int().min(1).default(1),
@@ -205,7 +190,7 @@ export const assignSubscriptionSchema = z
       return;
     }
 
-    if (new Date(data.currentPeriodEnd) <= new Date(data.currentPeriodStart)) {
+    if (data.currentPeriodEnd <= data.currentPeriodStart) {
       ctx.addIssue({
         code: "custom",
         path: ["currentPeriodEnd"],
@@ -286,7 +271,7 @@ export const createSubscriptionPaymentSchema = z
   .superRefine(function validatePaymentPeriod(data, ctx) {
     if (!data.periodStart || !data.periodEnd) return;
 
-    if (new Date(data.periodEnd) <= new Date(data.periodStart)) {
+    if (data.periodEnd <= data.periodStart) {
       ctx.addIssue({
         code: "custom",
         path: ["periodEnd"],

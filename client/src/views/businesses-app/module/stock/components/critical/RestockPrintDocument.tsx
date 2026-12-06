@@ -1,3 +1,4 @@
+import { BUSINESS_TIME_ZONE } from "@/helpers/businessDate";
 import type { Ref } from "react";
 import { createPortal } from "react-dom";
 import { restockKey, restockNumber } from "../../helpers/restock.helpers";
@@ -8,7 +9,7 @@ export const RestockSheet = ({ report, loadedImages }: { report: RestockReport; 
   <header>
     <strong>{report.businessName}</strong>
     <h1>Lista de reposición</h1>
-    <p>{report.createdAt.toLocaleString("es-AR", { timeZone: "America/Argentina/Buenos_Aires" })} · {report.items.length} líneas</p>
+    <p>{report.createdAt.toLocaleString("es-AR", { timeZone: BUSINESS_TIME_ZONE, hourCycle: "h23" })} · {report.items.length} líneas</p>
     <p>Stock de referencia al agregar cada producto. Cantidades preparadas para comprar.</p>
   </header>
   <table>

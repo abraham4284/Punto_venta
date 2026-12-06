@@ -12,6 +12,7 @@ export const formatSubscriptionDate = (value?: string | null): string => {
   if (Number.isNaN(date.getTime())) return "-";
 
   return new Intl.DateTimeFormat("es-AR", {
+    timeZone: "UTC",
     day: "2-digit",
     month: "2-digit",
     year: "numeric",

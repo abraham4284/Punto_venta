@@ -7382,7 +7382,7 @@ BEGIN
     AND (p_idUser IS NULL OR cs.opened_by_user_id = p_idUser OR cs.closed_by_user_id = p_idUser)
     AND (p_status IS NULL OR cs.status = p_status)
     AND (p_startDate IS NULL OR cs.opened_at >= p_startDate)
-    AND (p_endDate IS NULL OR cs.opened_at <= p_endDate)
+    AND (p_endDate IS NULL OR cs.opened_at < p_endDate)
   ORDER BY cs.opened_at DESC, cs.idCashSession DESC
   LIMIT p_limit OFFSET p_offset;
 
@@ -7393,7 +7393,7 @@ BEGIN
     AND (p_idUser IS NULL OR cs.opened_by_user_id = p_idUser OR cs.closed_by_user_id = p_idUser)
     AND (p_status IS NULL OR cs.status = p_status)
     AND (p_startDate IS NULL OR cs.opened_at >= p_startDate)
-    AND (p_endDate IS NULL OR cs.opened_at <= p_endDate);
+    AND (p_endDate IS NULL OR cs.opened_at < p_endDate);
 END$$
 
 DELIMITER ;
@@ -7730,7 +7730,7 @@ BEGIN
   WHERE cs.idBusiness = p_idBusiness
     AND (p_collectorUserId IS NULL OR cs.collector_user_id = p_collectorUserId)
     AND (p_startDate IS NULL OR cs.settled_at >= p_startDate)
-    AND (p_endDate IS NULL OR cs.settled_at <= p_endDate)
+    AND (p_endDate IS NULL OR cs.settled_at < p_endDate)
   ORDER BY cs.settled_at DESC, cs.idCashSettlement DESC
   LIMIT p_limit OFFSET p_offset;
 
@@ -7739,7 +7739,7 @@ BEGIN
   WHERE cs.idBusiness = p_idBusiness
     AND (p_collectorUserId IS NULL OR cs.collector_user_id = p_collectorUserId)
     AND (p_startDate IS NULL OR cs.settled_at >= p_startDate)
-    AND (p_endDate IS NULL OR cs.settled_at <= p_endDate);
+    AND (p_endDate IS NULL OR cs.settled_at < p_endDate);
 END$$
 
 DELIMITER ;
@@ -9165,7 +9165,7 @@ END$$
 DROP PROCEDURE IF EXISTS sp_order_list$$
 CREATE PROCEDURE sp_order_list(
   IN p_business INT, IN p_status VARCHAR(20) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci, IN p_customer INT, IN p_deposit INT, IN p_fulfillment VARCHAR(20) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci,
-  IN p_search VARCHAR(160) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci, IN p_from DATE, IN p_to DATE, IN p_limit INT, IN p_offset INT
+  IN p_search VARCHAR(160) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci, IN p_from DATETIME, IN p_to DATETIME, IN p_limit INT, IN p_offset INT
 )
 BEGIN
   SELECT o.* FROM orders o
@@ -9176,7 +9176,7 @@ BEGIN
     AND (p_fulfillment IS NULL OR o.fulfillment_type = p_fulfillment)
     AND (p_search IS NULL OR LOCATE(p_search, o.order_number) > 0 OR LOCATE(p_search, JSON_UNQUOTE(JSON_EXTRACT(o.customer_snapshot, '$.fullName'))) > 0)
     AND (p_from IS NULL OR o.created_at >= p_from)
-    AND (p_to IS NULL OR DATE(o.created_at) <= p_to)
+    AND (p_to IS NULL OR o.created_at < p_to)
   ORDER BY o.created_at DESC, o.idOrder DESC LIMIT p_limit OFFSET p_offset;
 
   -- Same full filtered set as rows, never only the page.
@@ -9191,7 +9191,7 @@ BEGIN
     AND (p_fulfillment IS NULL OR o.fulfillment_type = p_fulfillment)
     AND (p_search IS NULL OR LOCATE(p_search, o.order_number) > 0 OR LOCATE(p_search, JSON_UNQUOTE(JSON_EXTRACT(o.customer_snapshot, '$.fullName'))) > 0)
     AND (p_from IS NULL OR o.created_at >= p_from)
-    AND (p_to IS NULL OR DATE(o.created_at) <= p_to);
+    AND (p_to IS NULL OR o.created_at < p_to);
 END$$
 
 DROP PROCEDURE IF EXISTS sp_order_products$$
@@ -11801,7 +11801,8 @@ CREATE PROCEDURE sp_create_sale(
   IN p_total DECIMAL(18,2),
   IN p_observation VARCHAR(255) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci,
   IN p_idOrder INT,
-  IN p_delivery_fee DECIMAL(18,2)
+  IN p_delivery_fee DECIMAL(18,2),
+  IN p_recorded_at_utc DATETIME
 )
 BEGIN
   DECLARE v_idSale INT;
@@ -11907,6 +11908,10 @@ BEGIN
     END IF;
   END IF;
 
+  IF p_recorded_at_utc IS NULL THEN
+    SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'SALE_UTC_INSTANT_REQUIRED';
+  END IF;
+
   INSERT INTO sales (
     idBusiness,
     idUser,
@@ -11937,13 +11942,13 @@ BEGIN
     COALESCE(p_delivery_fee, 0),
     p_idDeposit,
     p_idCashSession,
-    NOW(),
+    p_recorded_at_utc,
     p_subtotal,
     p_discount_total,
     p_total,
     'COMPLETED',
     p_observation,
-    NOW()
+    p_recorded_at_utc
   );
 
   SET v_idSale = LAST_INSERT_ID();
@@ -12988,7 +12993,8 @@ CREATE PROCEDURE sp_create_purchase(
   IN p_discountTotal DECIMAL(18,2),
   IN p_total DECIMAL(18,2),
   IN p_observation VARCHAR(255) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci,
-  IN p_details JSON
+  IN p_details JSON,
+  IN p_recorded_at_utc DATETIME
 )
 BEGIN
   DECLARE v_idPurchase INT;
@@ -13060,6 +13066,10 @@ BEGIN
 
   START TRANSACTION;
 
+  IF p_recorded_at_utc IS NULL THEN
+    SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'PURCHASE_UTC_INSTANT_REQUIRED';
+  END IF;
+
   INSERT INTO purchases (
     purchase_number,
     idempotency_key,
@@ -13080,13 +13090,13 @@ BEGIN
     p_idBusiness,
     p_idSupplier,
     p_idUser,
-    NOW(),
+    p_recorded_at_utc,
     p_subtotal,
     p_discountTotal,
     p_total,
     p_observation,
     'COMPLETED',
-    NOW()
+    p_recorded_at_utc
   );
 
   SET v_idPurchase = LAST_INSERT_ID();
@@ -13676,10 +13686,11 @@ DELIMITER $$
 
 CREATE PROCEDURE sp_get_dashboard_charts_and_lists(
   IN p_idBusiness INT,
-  IN p_year INT,
+  IN p_monthBoundaries JSON,
   IN p_monthStart DATETIME,
   IN p_nextMonthStart DATETIME,
-  IN p_currentYear INT
+  IN p_currentYear INT,
+  IN p_yearBoundaries JSON
 )
 BEGIN
   SELECT
@@ -13772,24 +13783,26 @@ BEGIN
     UNION ALL SELECT 11, 'Noviembre'
     UNION ALL SELECT 12, 'Diciembre'
   ) months
+  INNER JOIN JSON_TABLE(p_monthBoundaries, '$[*]' COLUMNS (
+    monthNumber INT PATH '$.monthNumber', startAt DATETIME PATH '$.startAt', endAt DATETIME PATH '$.endAt'
+  )) bounds ON bounds.monthNumber = months.monthNumber
   LEFT JOIN sales s
     ON s.idBusiness = p_idBusiness
     AND s.status = 'COMPLETED'
-    AND s.sale_date >= TIMESTAMPADD(MONTH, months.monthNumber - 1, STR_TO_DATE(CONCAT(p_year, '-01-01'), '%Y-%m-%d'))
-    AND s.sale_date < TIMESTAMPADD(MONTH, months.monthNumber, STR_TO_DATE(CONCAT(p_year, '-01-01'), '%Y-%m-%d'))
+    AND s.sale_date >= bounds.startAt
+    AND s.sale_date < bounds.endAt
   GROUP BY months.monthNumber, months.monthName
   ORDER BY months.monthNumber ASC;
 
-  SELECT availableYears.year
-  FROM (
-    SELECT p_currentYear AS year
-    UNION
-    SELECT DISTINCT YEAR(s.sale_date) AS year
-    FROM sales s
-    WHERE s.idBusiness = p_idBusiness
-      AND s.sale_date IS NOT NULL
-  ) availableYears
-  ORDER BY availableYears.year DESC;
+  SELECT bounds.yearNumber AS year
+  FROM JSON_TABLE(p_yearBoundaries, '$[*]' COLUMNS (
+    yearNumber INT PATH '$.yearNumber', startAt DATETIME PATH '$.startAt', endAt DATETIME PATH '$.endAt'
+  )) bounds
+  WHERE bounds.yearNumber = p_currentYear OR EXISTS (
+    SELECT 1 FROM sales s WHERE s.idBusiness = p_idBusiness
+      AND s.sale_date >= bounds.startAt AND s.sale_date < bounds.endAt
+  )
+  ORDER BY bounds.yearNumber DESC;
 END$$
 
 DELIMITER ;

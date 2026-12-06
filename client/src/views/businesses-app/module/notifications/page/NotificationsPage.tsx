@@ -1,3 +1,4 @@
+import { BUSINESS_TIME_ZONE } from "@/helpers/businessDate";
 import { Archive, CheckCheck } from "lucide-react";
 import { Meta } from "@/components/Meta";
 import { Badge } from "@/components/ui/badge";
@@ -29,7 +30,7 @@ const typeLabels: Record<string, string> = {
 };
 
 const formatDate = (value: string) =>
-  new Intl.DateTimeFormat("es-AR", {
+  new Intl.DateTimeFormat("es-AR", { timeZone: BUSINESS_TIME_ZONE, hourCycle: "h23",
     dateStyle: "short",
     timeStyle: "short",
   }).format(new Date(value));

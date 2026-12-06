@@ -1,3 +1,4 @@
+import { BUSINESS_TIME_ZONE } from "@/helpers/businessDate";
 import { useEffect } from "react";
 import { Link } from "react-router-dom";
 import toast from "react-hot-toast";
@@ -30,7 +31,7 @@ const actionLabels: Record<string, string> = {
 const formatDateTime = (value: string | null | undefined): string => {
   if (!value) return "-";
 
-  return new Intl.DateTimeFormat("es-AR", {
+  return new Intl.DateTimeFormat("es-AR", { timeZone: BUSINESS_TIME_ZONE, hourCycle: "h23",
     day: "2-digit",
     month: "2-digit",
     year: "numeric",

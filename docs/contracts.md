@@ -50,7 +50,11 @@ Tambien existen 413/429 por limites y 500 para fallos inesperados. No todos los 
 
 `GET /api/sales` y `GET /api/purchases` conservan `startDate`/`endDate` como YYYY-MM-DD opcionales. Los extremos representan días comerciales argentinos. El inicio es inclusivo y el día final se incluye completo mediante un límite exclusivo al inicio del día siguiente. Fechas imposibles, formatos de instante y rangos invertidos devuelven 400. Omitir un extremo deja el intervalo abierto.
 
-`GET /api/dashboard/metrics` mantiene su respuesta y `year` opcional. Hoy, mes actual y año por defecto se calculan en `America/Argentina/Tucuman`. Ventas y operaciones de hoy coinciden con el Historial del mismo día con `status=COMPLETED`. Compras usa ese mismo calendario. Las fechas JSON siguen siendo ISO, obtenidas desde DATETIME argentino confirmado por el operador y mostradas en la zona comercial. [Validación](sales-dashboard-business-date-validation.md).
+`GET /api/dashboard/metrics` mantiene su respuesta y `year` opcional. Hoy, mes actual y año por defecto se calculan en `America/Argentina/Tucuman`. Ventas y operaciones de hoy coinciden con el Historial del mismo día con `status=COMPLETED`. Compras usa ese mismo calendario. Los instantes JSON son ISO 8601 UTC (`Z`), leídos de DATETIME UTC con driver `Z`; se presentan en la zona comercial. Ejemplo: 04/12/2026 21:15 local → SQL `2026-12-05 00:15:00` → API `2026-12-05T00:15:00.000Z`. Número nuevo `VTA-20261204-XXXXXX`; históricos no se renumeran. Para día 05/12 los binds son `[2026-12-05 03:00:00, 2026-12-06 03:00:00)`. La API de alta no admite una fecha nueva controlada por cliente.
+
+Orders y Caja usan el mismo calendario para filtros civiles. Caja conserva extremos de instante inclusivos mediante +1 ms al límite exclusivo; no confundir con un día civil. `scheduledAt` acepta ISO con zona o datetime-local legado BUSINESS, convertido una sola vez; UI envía ISO UTC y backend preserva ese instante. Horas locales inválidas, inexistentes o ambiguas se rechazan. Sesiones/expiraciones son duraciones UTC. SaaS/Platform conserva calendario UTC: períodos civiles no se desplazan a Tucumán; `paidAt` manual se etiqueta UTC. Sin configuración de zona por tenant ni cambios del catálogo-web externo.
+
+Contrato implementado, **sin rollout ni certificación de históricos**. [Validación UTC, firmas y bloqueos](utc-normalization-validation.md) · [Auditoría temporal](utc-temporal-audit.md).
 
 ## Etiquetas de precios de productos
 

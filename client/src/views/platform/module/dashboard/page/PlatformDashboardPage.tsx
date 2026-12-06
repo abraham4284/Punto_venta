@@ -46,7 +46,7 @@ const formatCurrency = (value: number | null) => {
 const formatDateTime = (date: Date | null) => {
   if (!date) return "Sin actualizar";
 
-  return new Intl.DateTimeFormat("es-AR", {
+  return new Intl.DateTimeFormat("es-AR", { timeZone: "UTC", hourCycle: "h23",
     dateStyle: "short",
     timeStyle: "short",
   }).format(date);

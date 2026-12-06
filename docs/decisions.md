@@ -107,7 +107,7 @@ Sales guarda pricingType historico; antiguas NULL sin backfill. Requests omitido
 
 Consequences: defaults negocio false/null; settings existentes business.update reciben par enabled/minimum. Cabecera bloquea Customer antes de FK/INSERT y service valida/promueve en misma conexion sin cambiar ownership; persistencia comercial independiente de cancelaciones/refunds. Orders y su conversion quedan sin nuevas reglas (Sales RETAIL), no se agrega orders.pricing_type. Catalogo publico agrega precios/politica del slug configurado y mantiene price alias; sin costos ni login publico Customers. VITRUNO sigue externo, sin cambios en su repo/UX/WhatsApp. [Contratos](contracts.md), [despliegue](database.md), [evidencia](f10-1-wholesale-pricing-core-validation.md).
 
-## ADR-012 — Calendario comercial y DATETIME argentino
+## ADR-012 — Calendario comercial y DATETIME argentino (supersedido por ADR-014)
 
 Estado al implementar: código completado, con aplicación SQL y gate real pendientes. Fecha 2026-11-25. Actualización operativa 2026-11-29: procedures sincronizados en Local, Test/QA y Producción y versión desplegada según confirmación del operador; gate real pendiente.
 
@@ -120,3 +120,13 @@ Estado al implementar: validado sin DB, rollout SQL pendiente. Fecha 2026-11-29.
 Una sola condición activa por negocio (`wholesale_qualification_type`): AMOUNT conserva candidato monetario actual; QUANTITY suma cantidades de productos UNIT entre líneas, sin mezclar unidades medidas. Se almacenan ambos mínimos para alternar sin perder valores, pero solo se compara el activo. Configuración inválida falla cerrado. Clientes WHOLESALE existentes o manuales no repiten la condición inicial; conservan validaciones de negocio/cliente/productos y no se reescribe wholesale_since. Promoción sigue dentro de la transacción actual y replay no reevalúa condiciones.
 
 Migración 009 asigna AMOUNT a negocios existentes sin backfill de Customers/Sales. PATCH moderno envía política completa; par legacy enabled/amount selecciona AMOUNT y conserva quantity, y cambios ajenos a política no la tocan. Cantidad configurable limitada a 2147483647 por el INT firmado de MySQL, además de ser entero seguro de JavaScript. Catálogo expone ambos mínimos y el discriminante; consumidor externo debe usar el discriminante. Sin AND/OR de condiciones, nuevos permisos ni columnas Customer. [Contrato](contracts.md) · [Validación](wholesale-qualification-policy-validation.md).
+
+## ADR-014 — Instantes UTC y calendario comercial explícito
+
+Fecha: 2026-12-06. Estado: IMPLEMENTED / DB-FREE VALIDATED; gate real PREPARED / NOT RUN, rollout bloqueado por verificación histórica/entorno. Supersede ADR-012 como contrato activo; su evidencia y confirmación original del operador se conservan, sin atribuirles una medición del agente.
+
+DATETIME contiene instantes UTC por convención. mysql2 driver Z y barrera de sesión +00:00 son controles distintos; query/execute/getConnection esperan la inicialización en cada adquisición y descartan la conexión si falla. Evita listeners async sin espera y cubre reconexión/reset. No dateStrings global ni offset manual de tres horas. NOW/default/on-update conservados bajo sesión UTC evitan DDL innecesario.
+
+Un instante servidor por alta Sales/Purchases comparte cabecera/created_at/número, sin afectar fingerprint ni replay. IANA America/Argentina/Tucuman define días, números, filtros y límites mensuales/anuales generados en backend; SQL compara rangos sobre columnas. ISO Z para API y zona explícita para presentación. Períodos SaaS conservan calendario UTC; programaciones locales se convierten una vez, expiraciones conservan duración. No nueva librería, timezone por tenant ni migración de históricos.
+
+Medición phpMyAdmin y export sugieren históricos UTC, pero no demuestran Express ni campos manuales/sesiones. No activar globalmente el pool hasta contrastar históricos/escritores y ejecutar gate autorizado. Firmas incompatibles requieren ventana, respaldo y rollback conjunto de código/procedures, sin desplazamientos de datos. [Auditoría](utc-temporal-audit.md) · [Evidencia, alternativas y despliegue](utc-normalization-validation.md).

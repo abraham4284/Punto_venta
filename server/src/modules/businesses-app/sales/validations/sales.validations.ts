@@ -1,3 +1,4 @@
+import { scheduledInstantSchema } from "@/shared/temporal.validations.js";
 import { deliveryProviderShape, validateDeliveryProvider, normalizeDeliveryProvider } from "../../deliveries/validations/delivery-provider.validations.js";
 import { z } from "zod";
 import { Decimal } from "decimal.js";
@@ -174,7 +175,7 @@ export const createSaleSchema = z
           .optional()
           .nullable()
           .or(emptyStringToNull),
-        scheduledAt: z.coerce.date().optional().nullable(),
+        scheduledAt: scheduledInstantSchema.optional().nullable(),
         observation: z
           .string()
           .trim()

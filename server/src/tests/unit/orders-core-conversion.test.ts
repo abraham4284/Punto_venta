@@ -56,7 +56,7 @@ describe("F5 conversion DB-free", function suite() {
   it("READY PICKUP usa datos bloqueados y confirma despues de completar/evento", async function pickup() {
     const result = await convert();
     expect(result).toMatchObject({ idempotentReplay: false, order: { status: "COMPLETED", linkedSale: { idSale: 20, saleNumber: "VEN-test", status: "COMPLETED" } }, sale: { idOrder: 9, deliveryFee: 0 } });
-    expect(calls("sp_create_sale(")[0][1]).toEqual([7, 4, expect.any(String), key, 3, 2, 10, 10, 1, 9, null, 9, 0]);
+    expect(calls("sp_create_sale(")[0][1]).toEqual([7, 4, expect.any(String), key, 3, 2, 10, 10, 1, 9, null, 9, 0, expect.any(String)]);
     expect(calls("sp_create_sale_detail")[0][1]).toEqual([7, 4, 20, 5, 2, 2, 5, 1, 9]);
     expect(calls("sp_sale_payment_create")[0][1]).toEqual([7, 20, 8, 9, "CONFIRMED", 4, 10, null, null]);
     expect(calls("sp_delivery_create")).toHaveLength(0);
@@ -69,7 +69,7 @@ describe("F5 conversion DB-free", function suite() {
     Object.assign(order, { fulfillment_type: "DELIVERY", delivery_fee: "4", total: "13", delivery_recipient_name: "Ana entrega", delivery_recipient_phone: "00123", delivery_address: "Calle 123", delivery_reference: "Porton" });
     const result = await convert({ ...body, payments: [{ ...body.payments[0], amount: 13, status: "PENDING" }], delivery: { assignedToUserId: 12, scheduledAt: "2026-11-01T12:00:00Z", observation: "Avisar" } });
     expect(result.sale.deliveryFee).toBe(4);
-    expect(calls("sp_create_sale(")[0][1].slice(7)).toEqual([10, 1, 13, null, 9, 4]);
+    expect(calls("sp_create_sale(")[0][1].slice(7)).toEqual([10, 1, 13, null, 9, 4, expect.any(String)]);
     expect(calls("sp_delivery_create")[0][1]).toEqual([7, 20, 4, 12, "Ana entrega", "00123", "Calle 123", "Porton", expect.any(Date), "Avisar", "INTERNAL", null, null, null, null, null]);
     expect(calls("sp_sale_payment_create")[0][1][6]).toBeNull();
   });
@@ -150,7 +150,7 @@ describe("F5 conversion DB-free", function suite() {
     const connection = await mocks.getConnection() as PoolConnection;
     await createSaleWithinTransaction(connection, payload);
     expect(mocks.begin).not.toHaveBeenCalled(); expect(mocks.commit).not.toHaveBeenCalled(); expect(mocks.rollback).not.toHaveBeenCalled(); expect(mocks.release).not.toHaveBeenCalled();
-    expect(calls("sp_create_sale(")[0][1].slice(11)).toEqual([null, 0]);
+    expect(calls("sp_create_sale(")[0][1].slice(11)).toEqual([null, 0, expect.any(String)]);
     vi.clearAllMocks(); await createSaleService(payload); expect(mocks.begin).toHaveBeenCalledOnce(); expect(mocks.commit).toHaveBeenCalledOnce(); expect(mocks.release).toHaveBeenCalledOnce();
   });
   it("middleware exige ambos permisos y SELLER no pasa convert", async function permissions() {

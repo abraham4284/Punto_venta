@@ -52,7 +52,7 @@ export const SaleContextSection = ({
               <CalendarDays className="h-4 w-4" />
               Fecha
             </div>
-            <p className="mt-2 text-sm font-semibold">{today}</p>
+            <p className="mt-2 text-sm font-semibold">{today()}</p>
           </div>
 
           <div className="rounded-lg border bg-muted/20 p-3">

@@ -1,3 +1,4 @@
+import { scheduledInstantSchema } from "@/shared/temporal.validations.js";
 import { deliveryProviderShape, validateDeliveryProvider, normalizeDeliveryProvider } from "./delivery-provider.validations.js";
 import { z } from "zod";
 
@@ -41,7 +42,7 @@ export const deliveryStatusActionSchema = z
     idBusiness: positiveIntSchema("El negocio"),
     idSaleDelivery: positiveIntSchema("La entrega"),
     idUser: positiveIntSchema("El usuario"),
-    scheduledAt: z.coerce.date().optional().nullable(),
+    scheduledAt: scheduledInstantSchema.optional().nullable(),
     failureReason: nullableTextSchema,
     observation: nullableTextSchema,
   })
