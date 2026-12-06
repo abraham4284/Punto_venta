@@ -1,4 +1,5 @@
 const MODULE_LABELS: Record<string, string> = {
+  bundles: "Combos", product_promotions: "Promociones", commercial: "Gestión comercial",
   dashboard: "Dashboard",
   sales: "Ventas",
   sale_returns: "Devoluciones",
@@ -43,6 +44,11 @@ const ACTION_LABELS: Record<string, string> = {
 };
 
 const PERMISSION_LABELS: Record<string, string> = {
+  "bundles.view": "Ver combos",
+  "bundles.manage": "Gestionar combos",
+  "product_promotions.view": "Ver promociones",
+  "product_promotions.manage": "Gestionar promociones",
+  "commercial.costs.view": "Ver costos y rentabilidad comercial",
   "dashboard.view": "Ver dashboard",
   "sales.view": "Ver ventas",
   "sales.create": "Crear ventas",

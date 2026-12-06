@@ -139,7 +139,7 @@ Operador confirma UTC y precio manual RETAIL/WHOLESALE **DEPLOYED**, pruebas man
 
 ## ADR-015 — Comercial opt-in, físicos como única economía y snapshots inmutables
 
-Fecha: 2026-12-06. Estado: implementado backend, DB-free validado; SQL/rollout nuevos pendientes y gate real preparado, no ejecutado.
+Fecha: 2026-12-06. Estado original: implementado backend, DB-free validado; SQL/rollout entonces pendientes. Actualización vigente al final: rollout confirmado por operador y gate real F1 21/21 aprobado.
 
 Combos y promociones son definiciones tenant-safe independientes de Products. Nunca productos ficticios, stock separado ni cambio de maestros. Publicación/habilitación default false permite desplegar F1 con consumidores legacy; no activar antes de F2/F3 compatibles y validación. Legacy/Orders conserva precios explícitos/pactados. Nuevo quote/commit comercial directo resuelve autoridad servidor y revalida bajo una transacción, reutilizando Sales y checks mayoristas (dry-run sin efectos en quote).
 
@@ -148,3 +148,11 @@ Asignación de combo por mayores restos en centavos y grupos de unidades con pre
 Idempotencia comercial usa claim/huella de intención propio y namespace protegido ante legacy/Order; replay precede a re-cotización y no depende de costos/reloj actuales. No refactorizar idempotencia legacy por conveniencia. Conserva firmas SQL 14/9; detalle devuelve idSaleDetail adicional interno. API pública aditiva sin costos ni sustitución de precios base; no-store y revalidación por servidor. Capacidad global de combo suma capacidades por depósitos completos, no min de stock agregado. Sin reserva ni garantía conjunta de carrito global.
 
 Decisiones/límites, errores, locks y handoff reales en [contrato comercial](../server/docs/commercial-pricing.md); SQL/rollback y evidencia en [validación F1 comercial](f1-commercial-pricing-backend-validation.md). ADR-014 no se modifica en su contrato temporal.
+
+## Actualización operativa F2 — 2026-12-06
+
+El contexto aportado por el operador informa DEV `fa1e27e6fdf4788d54d6f70db861555b10a0163a`, QA `324c023833c2c3d87a4411977f25a4c868ada9ba`, MASTER `67ba5cd5d72263868d0ca7de5ca2fe3d87f9355a`, árbol común `72d86bb26960767d530769df3f33a555b0d11e00`, PR #200/#201 promovidos y Railway SUCCESS de Cajora API/frontend/API VITRUNO a las 21:23 UTC (18:23 Argentina). F1 **DEPLOYED / DB SYNCHRONIZED** Local/Test-QA/Producción con 010 + sales.sql según operador; no es verificación independiente de DB ni una consulta remota de Codex. Checkout inicial F2 limpio en dev/fa1e27e sí inspeccionado.
+
+Gate real F1 resuelto y ejecutado el 2026-12-06: **21/21 PASS** en MySQL **8.0.33**, `127.0.0.1:3306`, `NODE_ENV=test`, DB exacta `punto_venta_integration_test`. El bloqueo inicial de configuración se resolvió con el perfil local existente, corroborado por el operador; credenciales solo en memoria, sin modificar .env ni crear .env.test. Preflight de la suite validó sesión UTC +00:00/driver Z, tablas, columna de costo, constraints/índices, cinco permisos, cuerpos/firmas Sales 14/9 y plan activo. Incluye HTTP autenticado, legacy, concurrencia/idempotencia, devoluciones/anulación y cinco EXPLAIN. Cleanup de fixtures UUID aprobado; postflight independiente: cero tenants/usuarios commercialtest y FK checks=1. Sin DDL/reset/migraciones, conexión remota ni datos productivos. Los gates históricos UTC y smokes externos no se certifican por este resultado.
+
+F2 implementa el CRUD/UI independiente provisional solicitado por el operador. El gate F1 ya no bloquea: está aprobado. Nueva Venta comercial, agrupación histórica, costo histórico en detalle e impresión siguen pendientes de implementación; F2 completa todavía no está entregada ni lista para promoción. No activar campañas reales con consumidores incompletos. [Evidencias y alcance pendiente](f2-commercial-pricing-frontend-validation.md).

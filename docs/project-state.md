@@ -1,6 +1,11 @@
 # Estado vigente de Cajora
 ## Actualización operativa informada — 2026-12-06
 
+F2 al 2026-12-06 sobre dev/fa1e27e: CRUD/UI comercial provisional implementado según alcance acotado por el operador. Nuevas páginas Combos/Promociones, permisos/menú, formularios estrictos, UTC y preview/estimación sin venta. Gate F1 resuelto: **21/21 PASS** real en MySQL 8.0.33 loopback/test, cleanup sin residuos. Nueva Venta comercial, detalle histórico e impresión aún no integrados; F2 completa pendiente, ya no bloqueada por gate. Backend/SQL/catálogo externo intactos, salvo fixtures autorizados en DB test y cleanup. [Evidencia y alcance](f2-commercial-pricing-frontend-validation.md).
+
+F1 DEPLOYED / DB SYNCHRONIZED Local/Test-QA/Producción según operador (010+sales.sql), referencias remotas/PR200/201 y Railway SUCCESS aportadas, sin nueva verificación remota/DB por Codex. Gate F1 real 21/21 PASS posterior a resolver conexión local; 520 DB-free previos conservan su evidencia histórica. Los párrafos siguientes conservan el estado histórico al implementar F1, supersedido en rollout por esta confirmación.
+
+
 Al 2026-12-06, F1 comercial implementada backend sobre dev / 5930181 con checkout limpio: definiciones de combos/promociones por tenant, resolver único, quote/commit opt-in, reparto físico exacto, snapshots/costo nuevo también en legacy y Order→Sale, APIs públicas aditivas sin costos/cache obsoleto. Sin cambios client/catalogo-web ni reglas temporales de ADR-014. DB-free/build/baseline validados; 010 y sales.sql nuevos NO APLICADOS, F1 NO DESPLEGADA. Gate HTTP/MySQL/EXPLAIN preparado, no ejecutado. READY FOR QA condicionado a preparación/autorización; NOT READY FOR PRODUCTION. No habilitar campañas hasta F2/F3 compatibles. [Evidencia/rollout](f1-commercial-pricing-backend-validation.md) · [Contrato/handoff](../server/docs/commercial-pricing.md).
 
 
