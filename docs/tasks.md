@@ -1,5 +1,8 @@
 # Roadmap operativo
 
+- [x] F2.4 — buscador local-first con resultados por consulta/contexto y confirmación directa versionada. 575 frontend/551 backend DB-free, builds/lint acotado y gate HTTP/MySQL+navegador38/38 aprobados en loopback/test autorizado. Un POST normal, sin quote/current previo; sin SQL adicional. [Evidencia](f2-4-commercial-performance-validation.md).
+- [ ] F2.4 promoción — revisión operativa QA y muestra representativa Railway/Hostinger (objetivo habitual/p95 ≤5s); desplegar backend compatible antes del frontend. No certificación productiva. Preview original Perfumería/Laly sin status/code confirmado; campañas públicas/F3 fuera de alcance.
+
 - [x] F2.3 rendimiento y UX comercial — snapshots por lotes, notificaciones agrupadas, contexto/lectura de respuesta reutilizados, trazas seguras, combos con caché y carrito persistente, depósito previo en administración. Frontend542/backend541 DB-free, builds/lint acotado, gate real32/32 y repetición navegador31 PASS/1 perfil omitido aprobados. Sin SQL/deploy/Git de escritura. [Evidencia y comparación](f2-3-commercial-performance-validation.md).
 - [ ] F2.3 promoción — revisión operativa QA y medición representativa Railway/Hostinger (objetivo orientativo habitual <3s/p95 <5s), decisión del operador y despliegue coordinado backend/frontend. Local no certifica producción; preview original Perfumería/Laly sigue sin status/code. Sin SQL que sincronizar.
 

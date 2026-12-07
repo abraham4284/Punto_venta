@@ -383,7 +383,7 @@ const CreateSaleContent = () => {
       return;
     }
 
-    const product = products.find(item=>item.isActive&&item.barcode?.trim()===barcode) ?? (await sales.catalog.searchProducts(barcode))?.find(item=>item.isActive&&item.barcode?.trim()===barcode);
+    const product = products.find(item=>item.isActive&&item.barcode?.trim()===barcode) ?? (await sales.catalog.lookupProducts(barcode))?.find(item=>item.isActive&&item.barcode?.trim()===barcode);
 
     if (!product || product.stockQuantity <= 0) {
       toast.error(
@@ -417,7 +417,7 @@ const CreateSaleContent = () => {
     toast.success(`${product.name} agregado al carrito`);
     setBarcodeSearch("");
   }, [
-    sales.catalog.searchProducts,unresolved,saving,checkingCheckout,
+    sales.catalog.lookupProducts,unresolved,saving,checkingCheckout,
     addToCart,
     barcodeSearch,
     cart,
@@ -466,6 +466,7 @@ const CreateSaleContent = () => {
   const handleSubmit=useCallback(async()=>{
       if(checkoutLockRef.current||isSaleCompleted)return;
       if(!unresolved){const q=sales.commercial.quote;if(!q||!q.canCommit||!paymentTotals.isBalanced||pricingBlockReason||commercialBlockReason||pricingRefreshFailed){toast.error(disabledReason??"Verificá precios, stock y pagos antes de confirmar.");return;}}
+      if(!unresolved&&!sales.commercial.isAccepted(sales.commercial.quote)){setReviewOpen(true);return;}
       checkoutLockRef.current=true;setCheckingCheckout(true);
       try{const session=currentSession;if(!unresolved&&(!session||session.status!=="OPEN")){toast.error("Debes abrir una caja antes de registrar la venta.");return;}
         const result=await submitSale(session?.idCashSession);if(!result.status){toast.error(result.message);if("refreshCash" in result&&result.refreshCash)await refreshCurrentSession();if("refreshPricing" in result&&result.refreshPricing)await refreshPricingContext();if("reviewRequired" in result&&result.reviewRequired)setReviewOpen(true);}else {void getCustomers();}
@@ -639,9 +640,12 @@ const CreateSaleContent = () => {
             {isReviewOpen&&!unresolved&&<CommercialSaleReview sales={sales} disabled={saving||checkingCheckout} onClose={()=>setReviewOpen(false)} onConfirm={()=>{setReviewOpen(false);void handleSubmit();}}/>}
             <SearchProductModal
               isOpen={isProductModalOpen}
-              products={sales.catalog.productPage?.items??products}
+              key={sales.catalog.contextKey}
+              products={products}
               onSearch={sales.catalog.searchProducts}
-              searchPage={sales.catalog.productPage?.pagination}
+              searchResults={sales.catalog.productResults}
+              complete={sales.catalog.complete}
+              onCancelSearch={sales.catalog.cancelProductSearch}
               priceType={priceType}
               requireWholesalePrice={pricing.requiresWholesalePrice}
               loading={loadingProducts}

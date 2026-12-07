@@ -66,10 +66,12 @@ export type CommercialQuote = {
     total: number;
     warnings: string[];
 };
-export type CommercialCommit = CommercialQuoteInput & Pick<CreateSalePayload, "idCashSession" | "payments" | "delivery" | "observation"> & {
-    expectedSignature: string;
-    expectedTotal: number;
-    acceptBelowCost: boolean;
+export type CommercialCommit = (
+    (CommercialQuoteInput & {expectedSignature:string;expectedEconomy?:never}) |
+    (Omit<CommercialQuoteInput,"pricingVersion"> & {pricingVersion:3;expectedSignature?:never;expectedEconomy:ReturnType<typeof import("../helpers/direct-expectation").directExpectation>})
+) & Pick<CreateSalePayload,"idCashSession"|"payments"|"delivery"|"observation"> & {
+    expectedTotal:number;
+    acceptBelowCost:boolean;
 };
 export type CommercialCommitResult = {
     sale: SaleWithDetailsResponse;

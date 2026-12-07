@@ -9,7 +9,7 @@ export const CommercialSaleReview = ({ sales, disabled, onClose, onConfirm }: {
     onClose: () => void;
     onConfirm: () => void;
 }) => {
-    const q = sales.commercial.serverQuote, change = quoteDifference(sales.commercial.previousQuote, q), needsConsent = sales.needsBelowCost || q?.warnings.includes("BELOW_COST");
+    const q = sales.commercial.quote, change = quoteDifference(sales.commercial.previousQuote, q), needsConsent = sales.needsBelowCost || q?.warnings.includes("BELOW_COST");
     return <Dialog open onOpenChange={open => { if (!open && !disabled)
         onClose(); }}><DialogContent className="max-h-[92vh] overflow-y-auto sm:max-w-lg"><DialogHeader><DialogTitle>Revisar y confirmar venta</DialogTitle><DialogDescription>Confirmá los precios, cantidades y pagos antes de registrar.</DialogDescription></DialogHeader>
  {!q ? <div className="grid gap-3">{sales.commercial.loading?<p role="status">Verificando precios y stock…</p>:<><p role="alert">{sales.commercial.error??"La validación anterior ya no está vigente. Revalidá antes de confirmar."}</p><Button disabled={disabled} onClick={()=>void sales.commercial.refresh()}>Revalidar precios y stock</Button></>}<Button variant="outline" disabled={disabled} onClick={onClose}>Volver al carrito</Button></div> : <>
