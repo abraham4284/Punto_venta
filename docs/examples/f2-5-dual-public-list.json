@@ -1,0 +1,67 @@
+{
+  "status": true,
+  "data": {
+    "items": [
+      {
+        "idBundle": 539,
+        "name": "Dual QA commercialtesta1e0ba5316a4",
+        "slug": "dual-commercialtesta1e0ba5316a4",
+        "description": null,
+        "imageUrl": null,
+        "mode": "CUSTOM_PRICES",
+        "components": [
+          {
+            "idProduct": 6203,
+            "slug": "producto-942e93a0f3",
+            "name": "Producto 942e93a0f3",
+            "imageUrl": null,
+            "quantity": 1
+          },
+          {
+            "idProduct": 6204,
+            "slug": "producto-6e3f47e53e",
+            "name": "Producto 6e3f47e53e",
+            "imageUrl": null,
+            "quantity": 1
+          }
+        ],
+        "stockAvailable": 100,
+        "availabilityStatus": "in_stock",
+        "prices": {
+          "retail": {
+            "eligible": true,
+            "effectivePrice": 35000,
+            "savings": null,
+            "reason": null,
+            "warnings": []
+          },
+          "wholesale": {
+            "eligible": true,
+            "effectivePrice": 23390,
+            "savings": 1990,
+            "reason": "CUSTOMER_QUALIFICATION_REQUIRED",
+            "warnings": []
+          }
+        },
+        "commercialSavings": {
+          "amount": 11610,
+          "percentage": 33.17
+        },
+        "contractVersion": 2,
+        "canonicalMode": "CUSTOM_PRICES",
+        "startsAt": null,
+        "endsAt": null,
+        "showCountdown": false
+      }
+    ],
+    "asOf": "2026-12-07T17:56:24.203Z",
+    "wholesaleIsEstimate": true,
+    "nextPriceChangeAt": null,
+    "pagination": {
+      "page": 1,
+      "limit": 20,
+      "totalRecords": 1,
+      "totalPages": 1
+    }
+  }
+}

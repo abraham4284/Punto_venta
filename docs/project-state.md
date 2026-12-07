@@ -1,5 +1,15 @@
 # Estado vigente de Cajora
 
+## F2.5 Selector y combos duales — 2026-12-07
+
+Base dev/ea65f10551df63de1ba81065c4111acd97c5a73c limpia verificada. F2.4 promovida y aceptada según brief del operador: dev/qa/master árbol común a2b57785264245484de5a9e571c1150dc05cad00, ventas pequeñas3–5s y grandes5–10s o menos; no p95 certificado ni consulta remota de Codex. No se reabre esa fase; se conserva backlog de optimización y caso original Perfumería/Laly sin status/code propio.
+
+Nueva Venta deja de cargar listados generales: solo búsqueda≥2caracteres, IDs explícitos, escáner y precarga de combos; conserva v3 normal de un POST, caché/abort/paginación actual. Modal flexible mantiene controles/footer visibles en notebook, zoom equivalente125% y altura350px. Referencia de combo nullable persistida con default activo/guardado/fallback y lectura tardía sin pisar elección manual; omisión en update conserva, null borra. Contexto administrativo global, no reserva/restricción/huella económica.
+
+CUSTOM_PRICES agrega override nullable por tier y automático dinámico con maestros propios, reparto por tier en centavos, elegibilidad mayorista/costos protegidos y guardas de inversión/bajo costo. Modos/snapshots legacy conservados. Público legacy mantiene forma/enum previos y excluye únicamente modo nuevo; consumidor que negocie contractVersion2 recibe CUSTOM_PRICES/canonicalMode, commercialSavings condicional entre tiers, sin redefinir savings ni exponer referencia/costo.
+
+588frontend/558backend DB-free, builds/lint y baseline estático PASS; gate39 PASS/1perfil histórico omitido, focal2 PASS; navegador real y fixture UI responsive aprobados. READY FOR QA. [Migración011](../server/src/db/manual/011_bundle_dual_prices.sql) aplicada por operador solo en test confirmado y objetos verificados en preflight; no DDL/reset/seeds por agente, no DB remota, commit/push/deploy ni catalogo-web editado. Local/dev y producción requieren aplicación autorizada y rollout. [Evidencia, JSON real, traspaso y rollback](f2-5-sales-dual-bundles-validation.md).
+
 ## F2.4 Buscador y confirmación directa — 2026-12-07
 
 Base dev/4713cff inicialmente limpia. Nueva Venta muestra coincidencias locales del texto actual con barcode exacto prioritario, páginas/cache contextual hasta24, entidades hasta600, TTL30s/frontera y remoto paginado cuando la cobertura es incompleta. Precarga, escáner y búsqueda tienen peticiones independientes; cancelación/errores tardíos no sustituyen resultados actuales. Selección explícita se conserva entre consultas; al cambiar depósito se revalida stock contextual, incluso0, sin Enter inválido.

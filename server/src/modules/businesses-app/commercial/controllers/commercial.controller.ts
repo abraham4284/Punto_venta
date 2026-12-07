@@ -88,7 +88,7 @@ export async function detailsController(req: Request, res: Response) {
 export async function publicBundlesController(req: Request, res: Response) {
     res.setHeader("Cache-Control", "no-store");
     try {
-        const filter = listSchema.parse(req.query);
+        const filter = listSchema.extend({contractVersion:z.coerce.number().pipe(z.union([z.literal(1),z.literal(2)])).default(1)}).parse(req.query);
         const slug = req.params.slug == null ? undefined : z.string().regex(/^[a-z0-9]+(?:-[a-z0-9]+)*$/).max(160).parse(req.params.slug);
         const result = await publicBundles(filter, slug);
         return res.status(200).json({ status: true, data: slug ? { ...result.items[0], asOf: result.asOf, nextPriceChangeAt: result.nextPriceChangeAt, wholesaleIsEstimate: true } : result });

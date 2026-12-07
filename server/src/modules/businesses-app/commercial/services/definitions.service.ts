@@ -1,4 +1,5 @@
-import { Decimal } from "decimal.js";
+import { Decimal as DecimalJs } from "decimal.js";
+const Decimal=DecimalJs.clone({precision:60,rounding:DecimalJs.ROUND_HALF_UP});
 import type { ResultSetHeader } from "mysql2/promise";
 import { pool } from "@/db/db.js";
 import { sqlUtc } from "@/helpers/business-time.helper.js";
@@ -10,6 +11,7 @@ import type {
 } from "../validations/commercial.validations.js";
 import {
   allocate,
+  bundleFigures,
   basePrice,
   bundleCapacity,
   bundlePrice,
@@ -109,9 +111,9 @@ export async function saveDefinition(
   input: BundleInput | PromotionInput,
 ) {
   const result = await transaction(async function save(db) {
-    await rows(
+    const businessPolicy=await rows(
       db,
-      "SELECT idBusiness FROM businesses WHERE idBusiness=? AND is_active=1 FOR UPDATE",
+      "SELECT idBusiness,wholesale_enabled FROM businesses WHERE idBusiness=? AND is_active=1 FOR UPDATE",
       [business],
     );
     if (
@@ -125,6 +127,9 @@ export async function saveDefinition(
       ).length
     )
       throw new CommercialError("NOT_FOUND", 404);
+    const previous=kind==='bundles'&&id!=null?(await bundles(db,business,[id],true)).get(id):undefined;
+    if('components' in input&&input.mode==='CUSTOM_PRICES'&&previous?.mode==='CUSTOM_PRICES')input={...input,retailPriceOverride:input.retailPriceOverride===undefined?previous.retailPriceOverride??null:input.retailPriceOverride,wholesalePriceOverride:input.wholesalePriceOverride===undefined?previous.wholesalePriceOverride??null:input.wholesalePriceOverride};
+    if('components' in input&&input.idReferenceDeposit!=null&&input.idReferenceDeposit!==previous?.idReferenceDeposit)await stock(db,business,input.idReferenceDeposit,[],true);
     const componentIds =
       "components" in input
         ? input.components.map(function key(c) {
@@ -155,6 +160,7 @@ export async function saveDefinition(
       if (!price) throw new CommercialError("PROMOTION_NOT_A_DISCOUNT");
       if (price.effectivePrice < product.cost && !input.confirmBelowCost)
         throw new CommercialError("BELOW_COST_CONFIRMATION_REQUIRED", 409);
+      const promotionTier=input.tier;
       const existing = await promotions(db, business, [input.idProduct], true);
       if (
         input.enabled &&
@@ -162,7 +168,7 @@ export async function saveDefinition(
           return (
             p.idPromotion !== id &&
             p.enabled &&
-            p.tier === input.tier &&
+            p.tier === promotionTier &&
             intersects(p, candidate)
           );
         })
@@ -170,16 +176,18 @@ export async function saveDefinition(
         throw new CommercialError("PROMOTION_OVERLAP", 409);
     } else if ("components" in input) {
       const b: Bundle = { ...input, idBundle: id ?? 0, revision: 1 };
-      const tier = b.mode === "AUTO_WHOLESALE" ? "WHOLESALE" : "RETAIL";
-      allocate(b, 1, catalog, tier);
-      const price = bundlePrice(b, catalog, tier),
-        cost = input.components.reduce(function sum(s, c) {
-          return s.plus(
-            new Decimal(catalog.get(c.idProduct)!.cost).mul(c.quantity),
-          );
-        }, new Decimal(0));
-      if (new Decimal(price).lt(cost) && !input.confirmBelowCost)
-        throw new CommercialError("BELOW_COST_CONFIRMATION_REQUIRED", 409);
+      if(b.mode==='CUSTOM_PRICES'){
+        const f=bundleFigures(b,catalog,!!businessPolicy[0]?.wholesale_enabled);
+        if(!f.retail.eligible)throw new CommercialError(f.retail.reason??'BUNDLE_PRICE_INVALID');
+        if(businessPolicy[0]?.wholesale_enabled&&!f.wholesale.eligible&&f.wholesale.reason!=='BASE_PRICE_MISSING')throw new CommercialError(f.wholesale.reason??'BUNDLE_PRICE_INVALID');
+        if(bundleFigures(b,catalog,true).warnings.includes('RETAIL_BELOW_WHOLESALE'))throw new CommercialError('DUAL_PRICES_INVERTED');
+        if([f.retail,f.wholesale].some(t=>t.eligible&&t.warnings.includes('BELOW_COST'))&&!input.confirmBelowCost)throw new CommercialError('BELOW_COST_CONFIRMATION_REQUIRED',409);
+      }else{
+        const tier = b.mode === "AUTO_WHOLESALE" ? "WHOLESALE" : "RETAIL";
+        allocate(b,1,catalog,tier);
+        const price=bundlePrice(b,catalog,tier),cost=input.components.reduce((s,c)=>s.plus(new Decimal(catalog.get(c.idProduct)!.cost).mul(c.quantity)),new Decimal(0));
+        if(new Decimal(price).lt(cost)&&!input.confirmBelowCost)throw new CommercialError('BELOW_COST_CONFIRMATION_REQUIRED',409);
+      }
     }
     const common = [
       +input.enabled,
@@ -192,7 +200,7 @@ export async function saveDefinition(
     let sql: string, args: unknown[];
     if ("components" in input) {
       sql =
-        "name=?,slug=?,description=?,image_url=?,mode=?,fixed_price=?,enabled=?,published=?,starts_at=?,ends_at=?,show_countdown=?,updated_by_user_id=?";
+        "name=?,slug=?,description=?,image_url=?,mode=?,fixed_price=?,id_reference_deposit=?,retail_price_override=?,wholesale_price_override=?,enabled=?,published=?,starts_at=?,ends_at=?,show_countdown=?,updated_by_user_id=?";
       args = [
         input.name,
         input.slug,
@@ -200,6 +208,9 @@ export async function saveDefinition(
         input.imageUrl,
         input.mode,
         input.fixedPrice,
+        input.idReferenceDeposit===undefined?previous?.idReferenceDeposit??null:input.idReferenceDeposit,
+        input.mode==='CUSTOM_PRICES'?input.retailPriceOverride??null:null,
+        input.mode==='CUSTOM_PRICES'?input.wholesalePriceOverride??null:null,
         ...common,
       ];
     } else {
@@ -207,6 +218,9 @@ export async function saveDefinition(
         "idProduct=?,tier=?,mode=?,value=?,enabled=?,published=?,starts_at=?,ends_at=?,show_countdown=?,updated_by_user_id=?";
       args = [input.idProduct, input.tier, input.mode, input.value, ...common];
     }
+    // Administrative reference does not change the economic revision; every economic field still does.
+    const economic=(v:Bundle|BundleInput)=>JSON.stringify({name:v.name,slug:v.slug,description:v.description,imageUrl:v.imageUrl,mode:v.mode,fixedPrice:v.fixedPrice,enabled:v.enabled,published:v.published,startsAt:v.startsAt,endsAt:v.endsAt,showCountdown:v.showCountdown,components:[...v.components].sort((a,b)=>a.idProduct-b.idProduct),...(v.mode==='CUSTOM_PRICES'?{retailPriceOverride:v.retailPriceOverride??null,wholesalePriceOverride:v.wholesalePriceOverride??null}:{})});
+    const revisionIncrement='components' in input&&previous&&economic(input)===economic(previous)?0:1;
     let saved = id;
     if (saved == null) {
       const [result] = await db.query<ResultSetHeader>(
@@ -216,8 +230,8 @@ export async function saveDefinition(
       saved = result.insertId;
     } else
       await db.query(
-        `UPDATE ${tables[kind]} SET ${sql},revision=revision+1 WHERE idBusiness=? AND ${ids[kind]}=?`,
-        [...args, business, saved],
+        `UPDATE ${tables[kind]} SET ${sql},revision=revision+? WHERE idBusiness=? AND ${ids[kind]}=?`,
+        [...args, revisionIncrement, business, saved],
       );
     if ("components" in input) {
       await db.query(
@@ -281,6 +295,9 @@ export async function previewDefinition(
   );
   const stocks = await stock(pool, business, deposit, [...catalog.keys()]);
   if ("components" in definition) {
+    const policy=(await rows(pool,"SELECT wholesale_enabled FROM businesses WHERE idBusiness=?",[business]))[0];
+    const dual=definition.mode==='CUSTOM_PRICES'?bundleFigures(definition,catalog,!!policy?.wholesale_enabled):null;
+    if(dual&&tier==='WHOLESALE'&&!dual.wholesale.eligible)throw new CommercialError(dual.wholesale.reason??'WHOLESALE_DISABLED');
     allocate(definition, 1, catalog, tier);
     const price = bundlePrice(definition, catalog, tier),
       cost = money(
@@ -318,10 +335,12 @@ export async function previewDefinition(
         }, new Decimal(0)),
       ),
       wholesale,
+      ...(dual?{prices:dual,commercialSavings:dual.commercialSavings}:{}),
       stockAvailable: bundleCapacity(definition, catalog, stocks),
       ...financials(price, cost),
       warnings: [
         ...financials(price, cost).warnings,
+        ...(dual?.warnings??[]),
         ...(tier === "WHOLESALE" &&
         definition.mode === "AUTO_RETAIL" &&
         wholesale != null &&

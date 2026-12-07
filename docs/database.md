@@ -1,5 +1,15 @@
 # Base de datos canonica
 
+## F2.5 — Migración011 de combos duales (vigente)
+
+[manual/011_bundle_dual_prices.sql](../server/src/db/manual/011_bundle_dual_prices.sql) extiende product_bundles con id_reference_deposit INT NULL y retail_price_override/wholesale_price_override DECIMAL(18,2) NULL. Sin backfill. Índice ix_bundle_reference_deposit (idBusiness,id_reference_deposit) y FK compuesta tenant-safe a deposits, RESTRICT. Reemplaza chk_bundle_mode para admitir CUSTOM_PRICES y agrega chk_bundle_dual_prices (positivos≤9e12, overrides solo en modo nuevo). fixed_price conserva regla previa. Los estados enabled/published y filas legacy quedan intactos.
+
+Operador confirmó011 aplicada en127.0.0.1/punto_venta_integration_test; preflight real verificó las tres columnas y constraints nuevas. No afirma sincronización local/dev ni producción. Agente no ejecutó DDL/reset/seeds ni SQL remoto. Schema002..005 y baseline generado6032e9a7… preparados/validados estáticamente; no sustituir DB con baseline/install/seed. Migración reentrante por existencia; no repara definiciones divergentes, DDL hace commit implícito. Rama MySQL DROP CHECK/MariaDB DROP CONSTRAINT sigue patrón009; MariaDB no fue ejecutado.
+
+Orden por ambiente: verificar destino/backup y010 instalada → detener cambios de definición → operador ejecuta011 completo con DELIMITER → comprobar objetos → backend compatible → frontend compatible → consumidor de catálogo que negocie versión2. **No reimportar procedures** por011. No habilitar nuevos modos con instancias viejas aún atendiendo tráfico. Publicación legacy de nuevos modos queda excluida por contrato; no se cambian campañas reales.
+
+Rollback de aplicación: drenar intentos v3 pendientes, retirar frontend nuevo primero; antes de backend viejo, operador debe identificar CUSTOM_PRICES guardados y elegir mantener backend compatible o deshabilitar y convertir explícitamente cada definición, con aprobación/revisión de precios. Viejo backend ni siquiera entiende filas duales deshabilitadas al listarlas: deshabilitar solo no basta. No conversión automática general (FIXED_PRICE pierde dualidad), no borrar ventas/snapshots/columnas. Referencia/overrides solo quedan preservados por schema aditivo y respaldo. [Evidencia, comandos y límites](f2-5-sales-dual-bundles-validation.md). Los apartados anteriores conservan registros históricos de otras fases.
+
 Estado operativo de la versión previa a la extensión unitType, confirmado el 2026-11-29: DB de **Local**, **Test/QA** y **Producción** sincronizadas según confirmación del operador, incluidas migraciones/procedures de las funcionalidades desplegadas. No es una verificación directa de DB por Codex. Gates/smokes no ejecutados siguen pendientes; las instrucciones de importación y rollback de este archivo se conservan para futuras instalaciones o reaplicaciones autorizadas.
 
 ## Catálogo público — extensión unitType

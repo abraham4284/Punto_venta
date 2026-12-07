@@ -140,6 +140,7 @@ CALL sp_add_foreign_key_if_not_exists('fk_refund_actor', 'ALTER TABLE `sale_refu
 
 -- F1 commercial integrity.
 CALL sp_add_foreign_key_if_not_exists('fk_bundle_business', 'ALTER TABLE product_bundles ADD CONSTRAINT fk_bundle_business FOREIGN KEY (idBusiness) REFERENCES businesses (idBusiness) ON DELETE RESTRICT ON UPDATE RESTRICT');
+CALL sp_add_foreign_key_if_not_exists('fk_bundle_reference_deposit', 'ALTER TABLE product_bundles ADD CONSTRAINT fk_bundle_reference_deposit FOREIGN KEY (idBusiness,id_reference_deposit) REFERENCES deposits (idBusiness,idDeposit) ON DELETE RESTRICT ON UPDATE RESTRICT');
 CALL sp_add_foreign_key_if_not_exists('fk_bundle_item_bundle', 'ALTER TABLE product_bundle_items ADD CONSTRAINT fk_bundle_item_bundle FOREIGN KEY (idBusiness,idBundle) REFERENCES product_bundles (idBusiness,idBundle) ON DELETE RESTRICT ON UPDATE RESTRICT');
 CALL sp_add_foreign_key_if_not_exists('fk_bundle_item_product', 'ALTER TABLE product_bundle_items ADD CONSTRAINT fk_bundle_item_product FOREIGN KEY (idBusiness,idProduct) REFERENCES products (idBusiness,idProduct) ON DELETE RESTRICT ON UPDATE RESTRICT');
 CALL sp_add_foreign_key_if_not_exists('fk_promotion_product', 'ALTER TABLE product_promotions ADD CONSTRAINT fk_promotion_product FOREIGN KEY (idBusiness,idProduct) REFERENCES products (idBusiness,idProduct) ON DELETE RESTRICT ON UPDATE RESTRICT');
