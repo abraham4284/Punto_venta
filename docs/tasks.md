@@ -1,5 +1,10 @@
 # Roadmap operativo
 
+- [x] Comprobante de combos — imagen del snapshot histórico conservada en la agrupación y utilizada en A4; fallback sin foto, sin sustituirla por la de componentes. 133 pruebas de impresión/comercial, lint acotado y build aprobados. [Evidencia](f2-commercial-pricing-frontend-validation.md#corrección--imagen-del-combo-en-comprobante-2026-12-06).
+
+- [x] F2.2 Nueva Venta unificada — precarga privada ambos tiers, cálculo local Decimal.js, descuentos v2, combos con cliente y validación final/retry congelado. Frontend537/backend536 DB-free, builds/lint acotado y gate HTTP/MySQL+navegador27/27 aprobados en test autorizado; sin SQL/deploy/Git de escritura. [Evidencia y métricas](f2-commercial-pricing-frontend-validation.md#f22--pos-unificado-y-qa-real-2026-12-06).
+- [ ] F2.2 operación — reproducir preview original Combo Perfumería/Laly con status/code; revisión QA/volumen real, promoción coordinada backend/frontend y aceptación operativa antes de master. Campañas públicas F3 separadas.
+
 - [x] F2.1 UX comercial — flags independientes con confirmación, sin banner de fase; miniaturas/selección visual, carrito compacto y revisión previa al cobro; recuperación hacia /admin/sales/history según permiso. 527 pruebas frontend/112 comerciales, QA mock 19 escenarios, build y lint acotado aprobados. READY FOR QA condicionado a gate operativo navegador+API antes de master; sin nueva DB/SQL/rollout. [Evidencias](f2-commercial-pricing-frontend-validation.md).
 
 - [x] F2 comercial — cierre funcional implementado y READY FOR QA: POS opt-in/quote/commit idempotente, histórico/costos/impresión, contexto de devolución y activación interna separada de publicación web. 515 pruebas frontend, QA mock 18 escenarios y smoke HTTP/MySQL autorizado 3/3 aprobados. Sin rollout; revisión final UI+API en QA pendiente antes de master. [Evidencias](f2-commercial-pricing-frontend-validation.md).

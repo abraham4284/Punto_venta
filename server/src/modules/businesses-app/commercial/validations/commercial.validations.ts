@@ -44,8 +44,16 @@ export const intentSchema = z.object({ kind: z.enum(["PRODUCT", "BUNDLE"]), id: 
         ctx.addIssue({ code: "custom", message: "INVALID_PRICE_INTENT" });
 });
 const quoteShape = { idDeposit: idSchema, idCustomer: idSchema.nullable().default(null), pricingType: z.enum(["RETAIL", "WHOLESALE"]).default("RETAIL"), items: z.array(intentSchema).min(1).max(100), deliveryFee: cash.default(0) };
-export const quoteSchema = z.object(quoteShape).strict();
-export const commitSchema = z.object({ ...quoteShape, idCashSession: createSaleSchema.shape.idCashSession, expectedSignature: z.string().regex(/^[a-f0-9]{64}$/), expectedTotal: cash, acceptBelowCost: z.boolean().default(false), payments: createSaleSchema.shape.payments, delivery: createSaleSchema.shape.delivery, observation: createSaleSchema.shape.observation }).strict();
+const percentage=z.number().finite().min(0).max(100).multipleOf(0.01);
+export const intentV2Schema=z.object({kind:z.enum(["PRODUCT","BUNDLE"]),id:idSchema,quantity:z.number().positive().max(1000000).multipleOf(0.01),mode:z.enum(["AUTO","MANUAL"]).default("AUTO"),manualUnitPrice:cash.positive().optional(),lineDiscountPercent:percentage.default(0)}).strict().superRefine((data,ctx)=>{if((data.mode==="MANUAL")!==(data.manualUnitPrice!=null)||data.kind==="BUNDLE"&&(data.mode!=="AUTO"||data.lineDiscountPercent!==0||!Number.isInteger(data.quantity)))ctx.addIssue({code:"custom",message:"INVALID_PRICE_INTENT"});});
+const v2Shape={...quoteShape,pricingVersion:z.literal(2),globalDiscountPercent:percentage.default(0),items:z.array(intentV2Schema).min(1).max(100).superRefine((items,ctx)=>{const seen=new Set<string>();items.forEach((i,index)=>{const key=`${i.kind}:${i.id}`;if(seen.has(key))ctx.addIssue({code:"custom",path:[index],message:"DUPLICATE_INTENT"});seen.add(key);});})};
+export const quoteV1Schema=z.object(quoteShape).strict();
+export const quoteV2Schema=z.object(v2Shape).strict();
+export const quoteSchema=z.union([quoteV2Schema,quoteV1Schema]);
+const commitExtra={ idCashSession: createSaleSchema.shape.idCashSession, expectedSignature: z.string().regex(/^[a-f0-9]{64}$/), expectedTotal: cash, acceptBelowCost: z.boolean().default(false), payments: createSaleSchema.shape.payments, delivery: createSaleSchema.shape.delivery, observation: createSaleSchema.shape.observation };
+export const commitV1Schema=z.object({...quoteShape,...commitExtra}).strict();
+export const commitV2Schema=z.object({...v2Shape,...commitExtra}).strict();
+export const commitSchema=z.union([commitV2Schema,commitV1Schema]);
 export type QuoteInput = z.infer<typeof quoteSchema>;
 export type CommitInput = z.infer<typeof commitSchema>;
 export type PromotionInput = z.infer<typeof promotionSchema>;

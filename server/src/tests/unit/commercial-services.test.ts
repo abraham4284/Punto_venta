@@ -8,7 +8,7 @@ vi.mock("@/config/public-catalog.config.js", function config() { return { public
 import { commercialQuote, commitCommercial, intentFingerprint } from "@/modules/businesses-app/commercial/services/commercial-sales.service.js";
 import { publicProductPrices, publicBundles } from "@/modules/businesses-app/commercial/services/public-commercial.service.js";
 import { saveDefinition, previewDefinition } from "@/modules/businesses-app/commercial/services/definitions.service.js";
-import { bundleSchema, commitSchema, promotionSchema, quoteSchema } from "@/modules/businesses-app/commercial/validations/commercial.validations.js";
+import { bundleSchema, commitSchema, commitV1Schema, promotionSchema, quoteV1Schema as quoteSchema } from "@/modules/businesses-app/commercial/validations/commercial.validations.js";
 import { calculateReturn } from "@/modules/businesses-app/sale-returns/helpers/sale-returns.helper.js";
 import type { ReturnContext } from "@/modules/businesses-app/sale-returns/types/index.js";
 const key = "00000000-0000-4000-8000-000000000001";
@@ -19,9 +19,10 @@ let offers: typeof offer[], cost: string, quantity: number, request: {
     idSale: number | null;
 } | null, sqls: string[];
 function input() { return quoteSchema.parse({ idDeposit: 3, items: [{ kind: "PRODUCT", id: 1, quantity: 2 }] }); }
-async function body() { const q = await commercialQuote(7, 8, input()); return commitSchema.parse({ ...input(), idCashSession: 4, expectedSignature: q.signature, expectedTotal: q.total, payments: [{ idPaymentMethod: 1, amount: q.total, status: "CONFIRMED" }] }); }
+async function body() { const q = await commercialQuote(7, 8, input()); return commitV1Schema.parse({ ...input(), idCashSession: 4, expectedSignature: q.signature, expectedTotal: q.total, payments: [{ idPaymentMethod: 1, amount: q.total, status: "CONFIRMED" }] }); }
 async function query(sql: string, args: unknown[] = []): Promise<unknown[]> {
     sqls.push(sql);
+    if(sql.startsWith("SET TRANSACTION"))return [[]];
     if (sql.startsWith("INSERT INTO commercial_sale_requests")) {
         if (!request)
             request = { fingerprint: String(args[2]), idSale: null };
@@ -150,3 +151,5 @@ describe("F1 refunds keep the paid physical allocation", function returns() {
         expect(() => calculateReturn(ctx, body(3, 1))).toThrow();
     });
 });
+
+it('historical anonymous bundle replay precedes the new customer rule',async()=>{const original=await body(),historical={...original,idCustomer:null,items:[{...original.items[0],kind:'BUNDLE' as const,id:1}]};request={fingerprint:intentFingerprint(historical),idSale:10};const response=await commitCommercial(7,8,key,historical);expect(response.idempotentReplay).toBe(true);expect(mocks.create).not.toHaveBeenCalled();});

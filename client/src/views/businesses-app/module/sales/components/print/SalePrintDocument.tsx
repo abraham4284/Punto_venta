@@ -105,7 +105,7 @@ export const SalePrintContent = ({ sale, business, customer, grossSubtotal }: Sa
         <tbody>
           {printRows.map((row) => {const item=row.items[0];return (
             <tr key={row.key}>
-              <td><PrintImage key={item.productImageUrl || "no-image"} src={row.origin==="BUNDLE"?null:item.productImageUrl} label={row.name} /></td>
+              <td><PrintImage key={row.imageUrl || "no-image"} src={row.imageUrl} label={row.name} /></td>
               <td className="sale-print-product">
                 <p className="sale-print-product-name">{row.name}</p>
                 {row.origin!=="LEGACY"&&<p className="sale-print-product-code">{commercialOrigins[row.origin]}</p>}

@@ -40,3 +40,7 @@ Instantes DATETIME son UTC: driver Z y barrera esperada de sesión en cada adqui
 ## F1 comercial backend (2026-12-06)
 
 F1 agrega [commercial](../src/modules/businesses-app/commercial) en BUSINESS después de controles operativos y antes de Sales, con CRUD/preview/resolver/quote/commit. Storefront reutiliza resolución pura y batch aditivos; no cambia maestros ni Orders. [Contrato/handoff](commercial-pricing.md).
+
+## F2.2 — Lectura POS y resolución versionada
+
+El módulo comercial agrega `pos-catalog.service` para DTOs privados sin costos, búsqueda/COUNT/LIMIT SQL y batches de definición/componentes/productos/ofertas/stock en lectura consistente. quote v2 recibe porcentajes explícitos y resuelve condición por demanda física/política; resolver reutilizado y Sales transaccional mantienen reparto, snapshots, stock, caja, pagos y ascenso. Quote de lectura sin FOR UPDATE de productos/ofertas/stock; commit conserva locks y replay antes de nuevas reglas. No cambia schema/procedures, `/sales`, Orders ni contrato público. [Contrato versionado, permisos y límites](commercial-pricing.md#f22--pos-unificado-versionado).

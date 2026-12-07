@@ -1,7 +1,8 @@
 import { scheduledInstantSchema } from "@/shared/temporal.validations.js";
 import { deliveryProviderShape, validateDeliveryProvider, normalizeDeliveryProvider } from "../../deliveries/validations/delivery-provider.validations.js";
 import { z } from "zod";
-import { Decimal } from "decimal.js";
+import { Decimal as DecimalJs } from "decimal.js";
+const Decimal=DecimalJs.clone({precision:60,rounding:DecimalJs.ROUND_HALF_UP});
 
 const emptyStringToNull = z.literal("").transform(function transformEmptyString() {
   return null;
@@ -63,7 +64,7 @@ export const createSaleDetailSchema = z
   .strict()
   .refine(
     function validateItemTotal(data) {
-      return roundMoney(data.quantity * data.unitPrice - data.discount) === data.total;
+      return roundMoney(new Decimal(data.quantity).mul(data.unitPrice).minus(data.discount).toNumber()) === data.total;
     },
     {
       message: "El total del item debe coincidir con cantidad x precio menos descuento",
@@ -71,7 +72,7 @@ export const createSaleDetailSchema = z
     },
   );
 
-export const createSaleSchema = z
+const createSaleShape = z
   .object({
     pricingType: z.enum(["RETAIL", "WHOLESALE"]).default("RETAIL"),
     idBusiness: z
@@ -197,11 +198,11 @@ export const createSaleSchema = z
       .min(1, "La venta debe incluir al menos un producto")
       .max(100, "La venta no puede superar los 100 productos"),
   })
-  .strict()
-  .superRefine(function validateSaleMath(data, ctx) {
+  .strict();
+const saleMath=(roundLines:boolean)=>(data:z.infer<typeof createSaleShape>,ctx:z.RefinementCtx)=>{
     const calculatedSubtotal = sumMoney(
       data.items.map(function mapItemSubtotal(item) {
-        return new Decimal(item.quantity).mul(item.unitPrice).toNumber();
+        return roundLines?new Decimal(item.quantity).mul(item.unitPrice).toDecimalPlaces(2,Decimal.ROUND_HALF_UP).toNumber():new Decimal(item.quantity).mul(item.unitPrice).toNumber();
       }),
     );
     const calculatedDiscount = sumMoney(
@@ -265,7 +266,9 @@ export const createSaleSchema = z
         });
       }
     }
-  });
+  };
+export const createSaleSchema=createSaleShape.superRefine(saleMath(false));
+export const createCommercialSaleV2Schema=createSaleShape.superRefine(saleMath(true));
 
 export const saleIdParamSchema = z
   .object({
