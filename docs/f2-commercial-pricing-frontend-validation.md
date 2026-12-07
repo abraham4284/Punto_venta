@@ -2,7 +2,7 @@
 
 Fecha: 2026-12-06. Rama `dev`, HEAD inicial `fa1e27e6fdf4788d54d6f70db861555b10a0163a`, checkout inicialmente limpio. No commit/push/merge, cambio de rama ni despliegue.
 
-> Actualización vigente: cierre funcional F2 implementado; pruebas nuevas y smoke autorizado en la sección «Cierre funcional F2» al final. El registro siguiente conserva la entrega provisional anterior.
+> Actualización vigente: F2.1 UX operativa y publicación independiente implementada; ver sección F2.1 al final. El cierre funcional F2 está implementado; pruebas nuevas y smoke autorizado en la sección «Cierre funcional F2» al final. El registro siguiente conserva la entrega provisional anterior.
 
 ## Estado histórico de la entrega provisional
 
@@ -163,4 +163,66 @@ Integrate server quotes and idempotent commercial checkout in Nueva Venta.
 Render immutable commercial groups, protected historical costs and print/returns context.
 Allow explicit internal activation while retaining web publication until F3.
 Validate isolated tests, responsive fixture QA and authorized HTTP/MySQL smoke.
+```
+
+
+## F2.1 — UX comercial operativa y publicación independiente — 2026-12-06
+
+**IMPLEMENTED / VALIDATED DB-FREE / QA NAVEGADOR MOCK PASS / READY FOR QA condicionado al gate operativo UI+API antes de master. NOT READY FOR PRODUCTION.** Sin nueva ejecución DB, HTTP real, SQL o despliegue. Gate F1 21/21 y smoke F2 3/3 conservan sus fechas y alcance anteriores; no se vuelven a atribuir a esta fase.
+
+Partida local verificada limpia en `dev/acee6cfb86710cb046f18408b7f8b20754f411df`. Contexto remoto aportado: QA `c96fcd30200e0327fac4c9aaa216a6360109fdd9`, árbol común `458a86a9739a19bf03fa6d7ff36ea202c07b4c80`, PR #203. MASTER `67ba5cd5d72263868d0ca7de5ca2fe3d87f9355a` conserva F1; operador informa F2 no promovida a producción. No nueva auditoría remota ni Git de escritura.
+
+### Causa y cambios
+
+El banner permanente y el checkbox de publicación limitado a true→false eran una guarda UX de F2, no una restricción de DB ni fallo del endpoint. La autorización de F2.1 supersede esa guarda. Se retiró el banner sin reemplazarlo por avisos de fases. `enabled` y `published` editables en ambos sentidos con manage/estado editable, defaults false e independientes; alta o edición con cambio de cualquiera requiere confirmación puntual. Crear con solo published=true también confirma. Cancelar no escribe ni pierde el borrador. Publicar no habilita la venta y no promete que VITRUNO lo renderice: catálogo conectado compatible, enabled, vigencia y elegibilidad siguen siendo necesarios. Estados distinguen borrador/programado/vigente/vencido y configuración web, sin confundirla con visibilidad efectiva. Recomendación operativa: mantener campañas web apagadas hasta validar F3, sin bloquear la UI por ello ni modificar registros reales automáticamente.
+
+Miniaturas compartidas `CommercialThumbnail` de 48–64px, object-contain/lazy, dimensiones reservadas, fallback accesible por URL nula/rota y reinicio al cambiar URL. Selector/formulario muestra nombre completo, código, modalidad, ambos precios, imagen; componentes seleccionados conservan miniatura, entrada y +/- accesibles, quitar y error de lookup. Alta/edición hidrata referencias fuera de primera página con las lecturas existentes. Stock solo se muestra cuando coincide idDeposit y es conocido; desconocido no se convierte a cero. Imagen propia de combo opcional con preview HTTP(S). No generación de fotos/upload ni fallback público.
+
+Listado/detalle administrativo reutiliza una consulta privada batch de price-labels para nombres/imagen/código: primeros tres componentes por tarjeta y componentes del detalle seleccionado; máximo 90 IDs por lectura de página/detalle, cache acotada a 200. Promociones usa imagen/nombre del producto y ficha con condición, referencia/ahorro del tier y vigencia. Sin previews por fila ni costo nuevo sin permiso. Los históricos no se reescriben ni se consultan maestros para reconstruirlos.
+
+Nueva Venta mantiene opt-in con radios Venta habitual / Combos y promociones y confirmación de reinicio de carrito. Agregar combo contiguo a Buscar productos abre un diálogo paginado al abrir, sin lista permanente. Solo con bundles.view, sin pedir costo; vendedor sin permiso recibe ayuda breve para consultar al administrador. No se finge filtrado SQL por vigencia: se filtra solo la página recibida y se conserva navegación/mensaje de página sin disponibles. Precio fijo rotulado orientativo; automático/disponibilidad se verifican al agregar. Búsqueda/paginación acotadas, refresco al abrir/foco/fronteras conocidas, prevención de doble selección y retorno de foco explícito a Agregar combo.
+
+Carrito único con filas desktop y cards mobile, miniaturas, cantidad +/−/input, precio unitario y total solo desde quote, quitar y composición expandible sin otro ingreso. Intenciones y orden de serialización se conservan; mismo ID numérico PRODUCT/BUNDLE no colisiona. Precio habitual / Oferta / Precio personalizado reemplazan jerga; edición de precio/descuento secundaria y reset Usar precio vigente. Promoción/combo no acumulan descuentos, global solo legacy; conflictos conservan las opciones explícitas previas. Insuficiencia identifica producto conocido, solicitado/disponible y acciones de cantidad/quitar/depósito, sin ajuste automático.
+
+Resumen concentra importes, envío incluido una vez, estado de verificación y acción Revisar y confirmar. Diálogo breve muestra líneas/totales/pagos y requiere clic explícito Confirmar y registrar venta; ninguna aceptación por effect/timer/request. Aceptación verifica la firma/contexto revisados y se registra sin depender de un render posterior; commit mantiene revalidación inmediata. Cambio detectado con misma intención muestra antes/después/diferencia incluso si total no cambia por stock/origen, requiere nueva confirmación. Agregar líneas/cambiar cantidad no se presenta falsamente como una variación inesperada de precios. Mientras carga/falla, importes no cobrables son guiones o total anterior rotulado no vigente, nunca cero cobrado; pagos se conservan. Bajo costo permanece explícito en revisión y no expone importes de costo.
+
+Se conserva CommercialAttempt, mutex/latch, firma validada, frozen body/key, replay sin quote previo para inciertos, guards de navegación/reset y ausencia de fallback legacy. Recuperación abre **/admin/sales/history**, ruta corroborada en SalesRoutes; solo con sales.view. Sin ese permiso se indica consultar al encargado. No abre otra Nueva Venta. F9 comercial abre revisión y no cobra por saltearla; diálogos bloquean atajos de venta con aviso contextual. F9/barcode legacy y caja/pagos/entrega permanecen.
+
+### Pruebas ejecutadas
+
+Desde client:
+
+```powershell
+npm run test:commercial-pricing
+$testFiles = @(rg --files scripts -g '*.test.mjs')
+node --test $testFiles
+npm run build
+npm run lint
+```
+
+**112/112 pruebas comerciales PASS**, **527/527 en todas las suites frontend PASS**. Se conservan las 100 comerciales previas y se suman 12: matriz de handlers/payload/confirmación de flags independientes, read-only, web configurada sin prometer visibilidad, miniatura/fallback, cambios de importe o solo firma, ruta y términos de operación. Se reemplazó la expectativa antigua de publicación bloqueada. Regresiones incluyen precios/calculadora, mayorista/manual, devoluciones, impresión, fechas y stock.
+
+Build TypeScript/Vite PASS, con avisos conocidos de chunk grande e imports dinámicos ineficaces. Lint del diff/nuevos componentes PASS; lint global mantiene **8 errores y 2 advertencias** ajenos (LiGeneral, badge/button, useForm, DepositModalForm y PaymentMethodModal). No se presenta como lint global aprobado. Enlaces/rutas y `git diff --check` revisados al cierre.
+
+QA Chrome headless con páginas/componentes reales + Axios BUSINESS simulado: **19 escenarios PASS**, sin excepciones JS. 320/390/768/1366 px, tema claro/oscuro, sin overflow, diálogos, Escape/foco, imágenes cargadas/rotas/nulas/cambio de URL, productos de nombres similares fuera de primera página, ADMIN sin costo, read-only, SELLER sin selector ni códigos/permisos en pantalla. Carrito dos combos49+suelto20=118 con ID coincidente; consentimiento/cancelación y recotización antes de cobrar; quote pendiente no cobrable; selector acotado con página sin vigentes y siguiente página; publicación sola enabled=false y alta con ambos true explícitos; promoción wholesale 14000→13000/7,14%; manual coma/reset; bajo costo tras rechazo; pagos10+10; envío5,50 una vez; stock insuficiente por nombre; barcode/F9 legacy; timeout poscommit conserva body/key sin recotizar y ruta de recuperación correcta; cajero sin sales.view no recibe enlace.
+
+Capturas/driver/resultados bajo `C:/Users/Abrah/.codex/visualizations/2026/10/31/01a18f43-9087-77d1-84c1-f46376335b8d/f21-commercial-ux/`: `qa.json`, `qa.mjs`, harness HTML/JSX, `cashier-cart-{320,390,768,1366}.png`, `cashier-review-{320,390,768,1366}.png`, `changed-price-review.png`, `pending-total-not-payable.png`, `admin-components-images.png`, `independent-web-confirmation.png`, `promotion-visual-tier.png`, `seller-offer.png`. Capturas revisadas. Imágenes de QA: PNG existente del repo servido como fixture de imagen, más URL rota y null; no se consultaron fotos productivas ni se generaron fotos. La implementación usa imageUrl de las lecturas privadas reales. Harness propio retirado; procesos propios detenidos.
+
+### Límites y gate operativo pendiente
+
+No DB/API reales ni campañas de demostración en F2.1; autorización del smoke F2 anterior no se reutiliza. Navegador autenticado conectado a API/DB aislada: **NOT RUN**, pendiente autorización específica de nueva ejecución y configuración verificada, o revisión manual del operador. Antes de master comprobar venta habitual y comercial, caja/pagos/stock, comprobante, devolución, retry seguro y permisos desde navegador real. QA mock no reemplaza ese gate ni prueba física de impresión. F1 gate y F2 smoke/QA anteriores conservan evidencia histórica, no certifican esta combinación final UI+API.
+
+Persisten limitaciones de contrato: vendedor sin bundles.view no lista combos; páginas administrativas se filtran localmente por vigencia sin barrido ilimitado; preview servidor solo persistido; stock orientativo no reserva; cambio de firma manda revisión; recuperación incierta solo en memoria de pestaña; global comercial deshabilitado; Orders legacy; fotos ausentes/cargadas fallidas tienen fallback. Ningún contrato/endpoints, backend runtime, SQL, política mayorista, impresión/histórico/Returns ni catálogo externo se modificó en esta fase. Deuda SQL Commercial no bloqueante permanece pendiente sin conversión ni migración.
+
+Promoción por operador dev→qa y gate operativo antes de master, sin commit/push/deploy de Codex. Recomendar mantener publicación real apagada hasta F3 compatible, aunque el control ya esté disponible. Rollback a frontend anterior conservando datos/snapshots F1 y coordinando flags reales; no borrar historia. F3 separado en catalogo-web; no implementado ni placeholder creado.
+
+Commit sugerido (texto):
+
+```text
+feat(commercial-ui): refine cashier UX and independent catalog publication
+
+Separate sale availability and web publication with explicit confirmation.
+Add authorized thumbnails, compact cart and paginated combo dialog.
+Review live server prices before checkout and fix permission-aware recovery history.
+Validate frontend regressions and responsive fixture QA; document pending real UI/API gate.
 ```

@@ -201,7 +201,7 @@ export const useSales = ({ business, customers }: { business: BusinessResponse |
   }, [cart, header.discountPercent]);
 
   const totals=commercialMode?{subtotal:commercial.quote?.subtotal??0,itemDiscount:commercial.quote?.discountTotal??0,globalDiscount:0,discountTotal:commercial.quote?.discountTotal??0,total:commercial.quote?.total??0}:legacyTotals;
-  const commercialBlockReason=!commercialMode?null:!feeValid?"Revisá el importe de envío.":intents.length>100?"Máximo 100 intenciones de venta.":commercial.loading?"Cotizando demanda conjunta…":commercial.error??(!commercial.quote?"Falta una cotización válida.":!commercial.quote.canCommit?"Stock insuficiente para la demanda conjunta.":!commercial.accepted?"Revisá y aceptá la cotización antes de confirmar.":(needsBelowCost||commercial.quote.warnings.includes("BELOW_COST"))&&!acceptBelowCost?"Aceptá explícitamente la advertencia de bajo costo.":null);
+  const commercialBlockReason=!commercialMode?null:!feeValid?"Revisá el importe de envío.":intents.length>100?"El carrito admite hasta 100 productos y combos.":commercial.loading?"Verificando precios y stock…":commercial.error??(!commercial.quote?"Necesitamos verificar los precios y el stock antes de cobrar.":!commercial.quote.canCommit?"No hay stock suficiente. Revisá las cantidades del carrito.":!commercial.accepted?"Revisá y aceptá la cotización antes de confirmar.":(needsBelowCost||commercial.quote.warnings.includes("BELOW_COST"))&&!acceptBelowCost?"Aceptá explícitamente la advertencia de bajo costo.":null);
   const paymentTotals = useMemo(() => {
     const usesImplicitSinglePayment =
       payments.length === 1 &&
@@ -620,7 +620,7 @@ export const useSales = ({ business, customers }: { business: BusinessResponse |
         if((needsBelowCost||commercial.quote?.warnings.includes("BELOW_COST"))&&!acceptBelowCost)throw new Error("Aceptá explícitamente la advertencia de bajo costo.");
         const previous=commercial.quote;
         const latest=await commercial.refresh();
-        if(!latest||!latest.canCommit||!commercial.accepted||latest.signature!==previous?.signature){setError("Revisá y aceptá la cotización actualizada antes de confirmar.");return {status:false,message:"La cotización requiere revisión."};}
+        if(!latest||!latest.canCommit||!commercial.isAccepted(previous)||latest.signature!==previous?.signature){setError("Revisá y aceptá la cotización actualizada antes de confirmar.");return {status:false,message:"Revisá los precios y stock actualizados antes de confirmar.",reviewRequired:true};}
         const meta=buildPayload(cashSessionId);
         const chosen=payments.filter(p=>p.idPaymentMethod);
         if(chosen.length!==payments.length||!chosen.length)throw new Error("Seleccioná todos los medios de pago.");
@@ -641,7 +641,7 @@ export const useSales = ({ business, customers }: { business: BusinessResponse |
       const f=commercialSaleFailure(e);setError(f.message);setFieldErrors(f.fields);
       if(f.uncertain||f.code==="IDEMPOTENCY_KEY_CONFLICT"||f.code==="COMMERCIAL_RETRY_REQUIRED"){setUnresolved(true);setConflict(f.code==="IDEMPOTENCY_KEY_CONFLICT");}
       else{attempt.current=null;setUnresolved(false);if(f.code==="BELOW_COST_CONFIRMATION_REQUIRED"){setNeedsBelowCost(true);setAcceptBelowCost(false);}if(f.code==="COMMERCIAL_REQUOTE_REQUIRED"){commercial.invalidate();void commercial.refresh();}}
-      return {status:false,message:f.message,refreshPricing:f.code.startsWith("WHOLESALE_")};
+      return {status:false,message:f.message,refreshPricing:f.code.startsWith("WHOLESALE_"),reviewRequired:f.code==="COMMERCIAL_REQUOTE_REQUIRED"||f.code==="BELOW_COST_CONFIRMATION_REQUIRED"};
     }finally{submitLockRef.current=false;setSaving(false);setCommercialCommitting(false);}
   };
   const submitSale = async (cashSessionId?: number) => {

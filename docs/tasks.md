@@ -1,5 +1,7 @@
 # Roadmap operativo
 
+- [x] F2.1 UX comercial — flags independientes con confirmación, sin banner de fase; miniaturas/selección visual, carrito compacto y revisión previa al cobro; recuperación hacia /admin/sales/history según permiso. 527 pruebas frontend/112 comerciales, QA mock 19 escenarios, build y lint acotado aprobados. READY FOR QA condicionado a gate operativo navegador+API antes de master; sin nueva DB/SQL/rollout. [Evidencias](f2-commercial-pricing-frontend-validation.md).
+
 - [x] F2 comercial — cierre funcional implementado y READY FOR QA: POS opt-in/quote/commit idempotente, histórico/costos/impresión, contexto de devolución y activación interna separada de publicación web. 515 pruebas frontend, QA mock 18 escenarios y smoke HTTP/MySQL autorizado 3/3 aprobados. Sin rollout; revisión final UI+API en QA pendiente antes de master. [Evidencias](f2-commercial-pricing-frontend-validation.md).
 - [ ] Deuda no bloqueante: evaluar estandarización SQL del módulo Commercial (duplicación, planes/índices/locks/permisos/round-trips), preservando resolver Decimal y Sales. No convertir queries a procedures ni crear migración en F2.
 

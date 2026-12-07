@@ -5,7 +5,7 @@ import { parseMoneyDecimal } from "../../products/helpers/product-pricing.helper
 import type { CommercialDefinition,CommercialFailure,CommercialKind,CommercialState,DefinitionDraft,DefinitionInput,ProductOption } from "../types";
 // This provisional delivery intentionally has no commercial POS/activation path.
 
-export const stateLabels:Record<CommercialState,string>={DISABLED:"Deshabilitada",SCHEDULED:"Programada",ACTIVE:"Vigente",EXPIRED:"Vencida"};
+export const stateLabels:Record<CommercialState,string>={DISABLED:"Borrador / deshabilitado",SCHEDULED:"Programado",ACTIVE:"Vigente",EXPIRED:"Vencido"};
 export const modeLabels:Record<string,string>={AUTO_RETAIL:"Suma minorista",AUTO_WHOLESALE:"Suma mayorista",FIXED_PRICE:"Precio fijo",PERCENTAGE:"Porcentaje"};
 export const definitionId = (d:CommercialDefinition) => "idBundle" in d?d.idBundle:d.idPromotion;
 export const windowState = (d:Pick<CommercialDefinition,"enabled"|"startsAt"|"endsAt">,now=new Date()):CommercialState => !d.enabled?"DISABLED":d.startsAt&&Date.parse(d.startsAt)>now.getTime()?"SCHEDULED":d.endsAt&&Date.parse(d.endsAt)<=now.getTime()?"EXPIRED":"ACTIVE";

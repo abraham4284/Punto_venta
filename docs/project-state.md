@@ -1,5 +1,11 @@
 # Estado vigente de Cajora
 
+## F2.1 UX comercial — 2026-12-06
+
+Sobre dev/acee6cf limpio se independizó habilitación/publicación con confirmación en ambos sentidos y defaults false, retirando la guarda anterior por F3. Miniaturas privadas, selector de combos en diálogo, carrito compacto y revisión explícita del quote antes del cobro; recuperación corregida a sales/history por permiso. 527/527 tests (112 comerciales), QA mock 19 escenarios, build/lint acotado aprobados; lint global conserva deuda ajena. READY FOR QA condicionado a navegador conectado a API aislada antes de master; no DB/gate/smoke nuevos, SQL, runtime backend, catálogo, Git de escritura ni deploy. F1 gate21 y F2 smoke3 son evidencias históricas. Publicación real recomendada apagada hasta consumidor compatible, sin impedir uso independiente de Cajora. [Evidencia F2.1 y límites](f2-commercial-pricing-frontend-validation.md).
+
+Los apartados siguientes conservan el cierre F2 y su estado operativo anterior a este refinamiento.
+
 ## Cierre funcional F2 — 2026-12-06
 
 Sobre dev/2325737 limpio se completó Nueva Venta comercial opt-in con autoridad de quote, cobro/replay congelado, grupos históricos/costos protegidos, impresión y contexto de devolución; enabled interno confirmado y published nuevo retenido hasta F3. 515/515 tests frontend (100 comerciales), build/lint acotado, QA mock 18 escenarios responsive y smoke HTTP/MySQL test autorizado 3/3 aprobados; cleanup cero residuos/FKs activas. READY FOR QA, sin commit/push/deploy ni runtime backend/SQL/catálogo tocado. E2E navegador conectado a API y revisión operativa antes de master/producción pendientes. [Evidencias y límites](f2-commercial-pricing-frontend-validation.md).
