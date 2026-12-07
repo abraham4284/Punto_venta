@@ -44,3 +44,9 @@ F1 agrega [commercial](../src/modules/businesses-app/commercial) en BUSINESS des
 ## F2.2 — Lectura POS y resolución versionada
 
 El módulo comercial agrega `pos-catalog.service` para DTOs privados sin costos, búsqueda/COUNT/LIMIT SQL y batches de definición/componentes/productos/ofertas/stock en lectura consistente. quote v2 recibe porcentajes explícitos y resuelve condición por demanda física/política; resolver reutilizado y Sales transaccional mantienen reparto, snapshots, stock, caja, pagos y ascenso. Quote de lectura sin FOR UPDATE de productos/ofertas/stock; commit conserva locks y replay antes de nuevas reglas. No cambia schema/procedures, `/sales`, Orders ni contrato público. [Contrato versionado, permisos y límites](commercial-pricing.md#f22--pos-unificado-versionado).
+
+## Instrumentación y lotes comerciales F2.3
+
+AsyncLocalStorage en commercial-timing.helper mantiene contexto por request en una allowlist fija de rutas privadas. Envuelve conexiones solo con traza activa; UTC sigue inicializándose y esperándose en cada adquisición. Server-Timing separa etapas, espera de pool, sesión, transacciones y contadores driver; no mide SQL interno de CALL ni espera de locks aislada. Logs opcionales no serializan requests, errores SQL ni claves. CORS conserva allowlist.
+
+Sin nueva capa ni persistencia: lotes parametrizados de snapshots dentro de Sales; lote síncrono de notificaciones con transacción propia poscommit; respuesta reutiliza conexión poscommit. [Decisión ADR-017](../../docs/decisions.md#adr-017--f23-reducir-viajes-sin-delegar-la-autoridad-económica-2026-12-06) · [Evidencia y límites](../../docs/f2-3-commercial-performance-validation.md).

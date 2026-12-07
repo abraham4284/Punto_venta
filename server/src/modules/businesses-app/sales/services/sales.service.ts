@@ -1,3 +1,4 @@
+import {timed} from "@/helpers/commercial-timing.helper.js";
 import { sqlUtc, operationNow } from "@/helpers/business-time.helper.js";
 import { businessDateTimeQuery } from "@/helpers/business-datetime-query.helper.js";
 import { applyWholesalePricing, WholesalePricingError } from "../helpers/wholesale-pricing.helper.js";
@@ -155,6 +156,7 @@ async function callCreateSaleDetailProcedure(
   data: CreateSalePayload,
   idSale: number,
 ): Promise<void> {
+  const snapshots:unknown[][]=[];
   for (const item of getSortedSaleItems(data)) {
     const [rows] = await connection.query<RowDataPacket[]>(
       "CALL sp_create_sale_detail_and_discount_stock(?, ?, ?, ?, ?, ?, ?, ?, ?)",
@@ -176,17 +178,24 @@ async function callCreateSaleDetailProcedure(
       const detailId = result[0]?.[0]?.idSaleDetail;
       if (!detailId) throw new Error("COMMERCIAL_DETAIL_ID_REQUIRED");
       const snapshot = item.commercialSnapshot;
-      await connection.query("INSERT INTO sale_commercial_lines (idBusiness,idSaleDetail,price_origin,base_unit_price,promotion_snapshot,bundle_snapshot,group_key) VALUES (?,?,?,?,?,?,?)",
-        [data.idBusiness,detailId,snapshot.origin,snapshot.baseUnitPrice,snapshot.promotion?JSON.stringify(snapshot.promotion):null,snapshot.bundle?JSON.stringify(snapshot.bundle):null,snapshot.bundle?.groupKey??null]);
+      snapshots.push([data.idBusiness,detailId,snapshot.origin,snapshot.baseUnitPrice,snapshot.promotion?JSON.stringify(snapshot.promotion):null,snapshot.bundle?JSON.stringify(snapshot.bundle):null,snapshot.bundle?.groupKey??null]);
     }
   }
+  // IDs come from each procedure result, never from arithmetic on auto-increment values.
+  await timed("snapshots",async()=>{
+    let chunk:unknown[][]=[],bytes=0;
+    const flush=async()=>{if(!chunk.length)return;await connection.query(`INSERT INTO sale_commercial_lines (idBusiness,idSaleDetail,price_origin,base_unit_price,promotion_snapshot,bundle_snapshot,group_key) VALUES ${chunk.map(()=>"(?,?,?,?,?,?,?)").join(',')}`,chunk.flat());chunk=[];bytes=0;};
+    for(const row of snapshots){const size=Buffer.byteLength(JSON.stringify(row),'utf8');if(chunk.length>=50||bytes+size>65536)await flush();chunk.push(row);bytes+=size;}
+    await flush();
+  });
+
 }
 
 /** Caller owns begin/commit/rollback/release. All economic writes share its connection. */
 export async function createSaleWithinTransaction(connection: PoolConnection, data: CreateSalePayload, now = operationNow()): Promise<SaleIdDbRow> {
   let created: SaleIdDbRow;
   try {
-    created = await callCreateSaleProcedure(connection, { ...data, saleNumber: generateSaleNumber(now), recordedAtUtc: sqlUtc(now) });
+    created = await timed("header",()=>callCreateSaleProcedure(connection, { ...data, saleNumber: generateSaleNumber(now), recordedAtUtc: sqlUtc(now) }));
   } catch (error) {
     // The header already checks customer tenancy/activity before any economic write.
     if (data.pricingType === "WHOLESALE"
@@ -196,10 +205,10 @@ export async function createSaleWithinTransaction(connection: PoolConnection, da
     throw error;
   }
   if (!created.alreadyProcessed) {
-    await applyWholesalePricing(connection, data, Number(created.idSale));
-    await callCreateSaleDetailProcedure(connection, data, Number(created.idSale));
-    await callCreateSalePaymentsProcedure(connection, data, Number(created.idSale));
-    await callCreateDeliveryProcedure(connection, data, Number(created.idSale));
+    await timed("wholesale",()=>applyWholesalePricing(connection, data, Number(created.idSale)));
+    await timed("details_stock",()=>callCreateSaleDetailProcedure(connection, data, Number(created.idSale)));
+    await timed("payments",()=>callCreateSalePaymentsProcedure(connection, data, Number(created.idSale)));
+    await timed("delivery",()=>callCreateDeliveryProcedure(connection, data, Number(created.idSale)));
   }
   return created;
 }
@@ -338,8 +347,9 @@ export async function getSalesService(
 export async function getSaleByIdService(
   idBusiness: number,
   idSale: number,
+  db:Pick<PoolConnection,"query">=pool,
 ): Promise<SaleWithDetailsResponse> {
-  const [rows] = await pool.query<RowDataPacket[]>(
+  const [rows] = await db.query<RowDataPacket[]>(
     businessDateTimeQuery("CALL sp_get_sale_by_id(?, ?)"),
     [idBusiness, idSale],
   );

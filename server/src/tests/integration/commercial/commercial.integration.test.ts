@@ -305,20 +305,74 @@ describe("F1 commercial HTTP/MySQL gate (operator only)", function gate() {
       const q=await api('post','/sales/commercial-quote').send(intent);expect(q.status,q.text).toBe(200);expect(q.body.data.subtotal).toBe(0.04);const response=await api('post','/sales/commercial',tenant,randomUUID()).send(paymentBody({intent,quote:q.body.data}));expect(response.status,response.text).toBe(201);
       const [physical]=await pool.query<RowDataPacket[]>('SELECT subtotal FROM sale_details WHERE idBusiness=? AND idSale=? ORDER BY idSaleDetail',[tenant.business.idBusiness,response.body.data.sale.idSale]);expect(physical.map(l=>Number(l.subtotal))).toEqual([0.02,0.02]);expect(response.body.data.sale.total).toBe(0.04);
     });
+
+
+    it('F2.3 administrative components use selected deposit and never require sales.create',async()=>{
+      const [a,b]=await pair(),depot=await createDepositFixture(tenant.business.idBusiness);await pool.query('INSERT INTO stock(idBusiness,idProduct,idDeposit,quantity) VALUES(?,?,?,0),(?,?,?,3)',[tenant.business.idBusiness,a.idProduct,depot.idDeposit,tenant.business.idBusiness,b.idProduct,depot.idDeposit]);
+      const one=await api('get',`/bundles/component-products?idDeposit=${tenant.defaultDeposit.idDeposit}&ids=${a.idProduct},${b.idProduct}`),two=await api('get',`/bundles/component-products?idDeposit=${depot.idDeposit}&ids=${a.idProduct},${b.idProduct}`);expect(one.status,one.text).toBe(200);expect(two.status,two.text).toBe(200);expect(one.body.data.items.every((p:{stock:number})=>p.stock===100)).toBe(true);expect(two.body.data.items.map((p:{stock:number})=>p.stock).sort()).toEqual([0,3]);expect((await api('get',`/bundles/component-products?idDeposit=${depot.idDeposit}&search=${a.barcode}`)).body.data.items).toHaveLength(0);expect((await api('get',`/bundles/component-products?idDeposit=${other.defaultDeposit.idDeposit}`)).status).toBe(400);
+      const user=await createBusinessUserFixture({idBusiness:tenant.business.idBusiness,role:'SELLER',usernamePrefix:runTag});
+      for(const [code,effect] of [['bundles.view','ALLOW'],['products.view','ALLOW'],['commercial.costs.view','DENY'],['sales.create','DENY']])await pool.query('INSERT INTO business_user_permissions(idBusiness,idUser,idPermission,effect,created_by_user_id) SELECT ?,?,idPermission,?,? FROM permissions WHERE code=?',[tenant.business.idBusiness,user.idUser,effect,tenant.owner.idUser,code]);
+      const auth=await loginBusinessTestUser({username:user.username,password:user.plainPasswordForTest});const allowed=await request(getTestApp()).get(`/api/bundles/component-products?idDeposit=${depot.idDeposit}&ids=${a.idProduct}`).set('Cookie',auth.cookies);expect(allowed.status,allowed.text).toBe(200);expect(allowed.body.data.items[0].cost).toBeNull();expect((await request(getTestApp()).get(`/api/sales/pos/products?idDeposit=${depot.idDeposit}`).set('Cookie',auth.cookies)).status).toBe(403);
+
+    });
+    it('F2.3 stock notification transitions and concurrent evaluations are deduplicated',async()=>{
+      const {evaluateStockNotificationsBatch}=await import('@/modules/notifications/services/notifications.service.js');const [p]=await pair(),input={idBusiness:tenant.business.idBusiness,idDeposit:tenant.defaultDeposit.idDeposit,idProducts:[p.idProduct]};const keys=[`STOCK_CRITICAL:B${input.idBusiness}:P${p.idProduct}:D${input.idDeposit}`,`STOCK_OUT:B${input.idBusiness}:P${p.idProduct}:D${input.idDeposit}`];
+      await pool.query('UPDATE products SET stock_min=3 WHERE idBusiness=? AND idProduct=?',[input.idBusiness,p.idProduct]);await pool.query('UPDATE stock SET quantity=2 WHERE idBusiness=? AND idDeposit=? AND idProduct=?',[input.idBusiness,input.idDeposit,p.idProduct]);await Promise.all([evaluateStockNotificationsBatch(input),evaluateStockNotificationsBatch(input)]);
+      const active=async()=>{const [rows]=await pool.query<RowDataPacket[]>("SELECT type FROM notifications WHERE idBusiness=? AND deduplication_key IN (?) AND status='ACTIVE'",[input.idBusiness,keys]);return rows.map(r=>r.type);};expect(await active()).toEqual(['STOCK_CRITICAL']);
+      await pool.query('UPDATE stock SET quantity=0 WHERE idBusiness=? AND idDeposit=? AND idProduct=?',[input.idBusiness,input.idDeposit,p.idProduct]);await evaluateStockNotificationsBatch(input);expect(await active()).toEqual(['STOCK_OUT']);await pool.query('UPDATE stock SET quantity=10 WHERE idBusiness=? AND idDeposit=? AND idProduct=?',[input.idBusiness,input.idDeposit,p.idProduct]);await evaluateStockNotificationsBatch(input);expect(await active()).toEqual([]);
+    });
+    it('F2.3 closed cash at commit remains authoritative without a frontend current fetch',async()=>{
+      const [p]=await pair(),q=await quote([{kind:'PRODUCT',id:p.idProduct,quantity:1}]);const result=await api('post','/sales/commercial',tenant,randomUUID()).send({...paymentBody(q),idCashSession:2147483647});expect(result.status,result.text).toBe(409);expect(result.body.code).toBe('OPEN_CASH_SESSION_REQUIRED');
+    });
+
+    it('F2.3 timing headers expose safe stages only to the configured CORS origin',async()=>{
+      const [p]=await pair(),key=randomUUID(),input={pricingVersion:2,idDeposit:tenant.defaultDeposit.idDeposit,items:[{kind:'PRODUCT',id:p.idProduct,quantity:1}]},origin=process.env.FRONTEND_URL!;
+      const result=await api('post','/sales/commercial-quote',tenant,key).set('Origin',origin).set('X-CSRF-Protection','1').send(input);expect(result.status,result.text).toBe(200);expect(result.headers['server-timing']).toMatch(/http_backend;dur=/);expect(result.headers['server-timing']).toMatch(/serialization;dur=/);expect(result.headers['server-timing']).not.toContain(key);expect(result.headers['server-timing']).not.toContain(p.name);expect(result.headers['timing-allow-origin']).toBe(origin);expect(result.headers['access-control-expose-headers']).toContain('Server-Timing');expect(result.headers['x-operation-id']).not.toBe(key);
+      const denied=await api('post','/sales/commercial-quote').set('Origin','https://untrusted.invalid').send(input);expect(denied.headers['access-control-allow-origin']).toBeUndefined();expect(denied.headers['timing-allow-origin']).toBeUndefined();
+    });
+    it.runIf(process.env.F23_PROFILE==='true')('F2.3 profile commercial commit by physical lines',async()=>{
+      const {performance}=await import('node:perf_hooks');const report:{environment:string;cases:unknown[];rttMs:number[]}={environment:'loopback test; not Railway/Hostinger',cases:[],rttMs:[]};
+      for(let i=0;i<3;i++){const t=performance.now();await pool.query('SELECT 1');report.rttMs.push(performance.now()-t);}
+      const category=await createProductCategoryFixture(tenant.business.idBusiness),items:Awaited<ReturnType<typeof createProductFixture>>[]=[];
+      for(let i=0;i<30;i++)items.push(await createProductFixture({idBusiness:tenant.business.idBusiness,idProductCategory:category.idProductCategory,idDeposit:tenant.defaultDeposit.idDeposit,quantity:10000}));
+      for(const count of [1,3,10,30])for(const critical of [false,true])for(const payments of [1,2]){
+        await pool.query('UPDATE products SET stock_min=? WHERE idBusiness=? AND idProduct IN (?)',[critical?10000:1,tenant.business.idBusiness,items.map(p=>p.idProduct)]);
+        for(let sample=0;sample<3;sample++){
+          const intent={pricingVersion:2,idDeposit:tenant.defaultDeposit.idDeposit,items:items.slice(0,count).map(p=>({kind:'PRODUCT',id:p.idProduct,quantity:1}))};
+          const quote=await api('post','/sales/commercial-quote').send(intent);expect(quote.status,quote.text).toBe(200);const body=paymentBody({intent,quote:quote.body.data});if(payments===2)body.payments=[{...body.payments[0],amount:body.expectedTotal/2},{...body.payments[0],amount:body.expectedTotal/2}];
+          const key=randomUUID(),start=performance.now(),response=await api('post','/sales/commercial',tenant,key).send(body),duration=performance.now()-start;expect(response.status,response.text).toBe(201);report.cases.push({count,critical,payments,sample,replay:false,httpMs:duration,timing:response.headers['server-timing']});
+          if(sample===0){const start=performance.now(),replay=await api('post','/sales/commercial',tenant,key).send(body);expect(replay.status,replay.text).toBe(200);report.cases.push({count,critical,payments,sample,replay:true,httpMs:performance.now()-start,timing:replay.headers['server-timing']});}
+        }
+      }
+      if(process.env.F23_PROFILE_LABEL!=='before'){
+        await pool.query('UPDATE products SET stock_min=1 WHERE idBusiness=? AND idProduct IN (?)',[tenant.business.idBusiness,items.map(p=>p.idProduct)]);const bundle=await createBundle([items[0].idProduct,items[1].idProduct],{published:false});
+        for(const delivery of [false,true])for(let sample=0;sample<3;sample++){
+          const intent={pricingVersion:2,idDeposit:tenant.defaultDeposit.idDeposit,idCustomer:posCustomerId,deliveryFee:delivery?3:0,items:[{kind:'BUNDLE',id:bundle.id,quantity:1},{kind:'PRODUCT',id:items[0].idProduct,quantity:1}]};const quote=await api('post','/sales/commercial-quote').send(intent);expect(quote.status,quote.text).toBe(200);
+          const body={...paymentBody({intent,quote:quote.body.data}),delivery:delivery?{providerType:null,assignedToUserId:null,recipientName:'Fixture recipient',deliveryAddress:'Fixture address'}:null};body.payments=[{...body.payments[0],amount:body.expectedTotal/2},{...body.payments[0],amount:body.expectedTotal/2}];const key=randomUUID(),start=performance.now(),response=await api('post','/sales/commercial',tenant,key).send(body);expect(response.status,response.text).toBe(201);if(delivery)expect(response.body.data.sale.delivery.recipientName).toBe('Fixture recipient');report.cases.push({variant:delivery?'combo_delivery':'combo',physicalLines:quote.body.data.lines.length,payments:2,sample,replay:false,httpMs:performance.now()-start,timing:response.headers['server-timing']});
+          if(sample===0){const start=performance.now(),replay=await api('post','/sales/commercial',tenant,key).send(body);expect(replay.status,replay.text).toBe(200);report.cases.push({variant:delivery?'combo_delivery':'combo',sample,replay:true,httpMs:performance.now()-start,timing:replay.headers['server-timing']});}
+        }
+      }
+      const out=process.env.F22_QA_ROOT;if(out){mkdirSync(out,{recursive:true});writeFileSync(`${out}/profile-${process.env.F23_PROFILE_LABEL??'current'}.json`,JSON.stringify(report,null,2));}
+    },180000);
     it.runIf(process.env.F22_BROWSER_QA==='true')('F2.2 authenticated browser against real isolated API',async()=>{
       const {spawn}=await import('node:child_process');
       // A fresh UUID tenant is covered by cleanupOwnFixtures's exact run prefix.
       const browserTenant=await createOperationalBusinessFixture(runTag+'_browser');
       const cash=await createCashSessionFixture({idBusiness:browserTenant.business.idBusiness,idUser:browserTenant.owner.idUser,idCashRegister:browserTenant.defaultCashRegister.idCashRegister});void cash;
       const customer=await createCustomerFixture(browserTenant.business.idBusiness,'QA navegador');
+      await createDepositFixture(browserTenant.business.idBusiness,'Segundo depósito QA');
       const category=await createProductCategoryFixture(browserTenant.business.idBusiness),products:Awaited<ReturnType<typeof createProductFixture>>[]=[];
       for(let i=0;i<100;i++)products.push(await createProductFixture({idBusiness:browserTenant.business.idBusiness,idProductCategory:category.idProductCategory,idDeposit:browserTenant.defaultDeposit.idDeposit,quantity:100}));
+      const combo2=await api('post','/bundles',browserTenant).send({...definition([products[0].idProduct,products[2].idProduct]),name:'Segundo combo QA',published:false});expect(combo2.status,combo2.text).toBe(201);
       const combo=await api('post','/bundles',browserTenant).send({...definition(products.slice(0,2).map(p=>p.idProduct)),published:false});expect(combo.status,combo.text).toBe(201);
+      const readonlyUser=await createBusinessUserFixture({idBusiness:browserTenant.business.idBusiness,role:'SELLER',usernamePrefix:runTag});
+      for(const [code,effect] of [['bundles.view','ALLOW'],['products.view','ALLOW'],['deposits.view','ALLOW'],['commercial.costs.view','DENY'],['bundles.manage','DENY']])await pool.query('INSERT INTO business_user_permissions(idBusiness,idUser,idPermission,effect,created_by_user_id) SELECT ?,?,idPermission,?,? FROM permissions WHERE code=?',[browserTenant.business.idBusiness,readonlyUser.idUser,effect,browserTenant.owner.idUser,code]);
+      const readonlyAuth=await loginBusinessTestUser({username:readonlyUser.username,password:readonlyUser.plainPasswordForTest});
       const server=getTestApp().listen(0,'127.0.0.1');await new Promise<void>(resolve=>server.once('listening',resolve));
       try{const address=server.address();if(!address||typeof address==='string')throw Error('Loopback listener missing');
         const child=spawn(process.execPath,['scripts/f22-browser-qa.mjs'],{cwd:process.cwd(),windowsHide:true,stdio:['pipe','pipe','pipe','ipc']});
         if(!child.stdin||!child.stdout||!child.stderr)throw new Error('Browser runner pipes missing');
-        child.stdin.end(JSON.stringify({host:'127.0.0.1',database:'punto_venta_integration_test',port:address.port,deposit:browserTenant.defaultDeposit.idDeposit,cookies:browserTenant.auth.cookies,products,customer:customer.fullName,out:process.env.F22_QA_ROOT}));
+        child.stdin.end(JSON.stringify({host:'127.0.0.1',database:'punto_venta_integration_test',port:address.port,deposit:browserTenant.defaultDeposit.idDeposit,cookies:browserTenant.auth.cookies,readonlyCookies:readonlyAuth.cookies,products,customer:customer.fullName,out:process.env.F22_QA_ROOT}));
         child.on('message',async(message:unknown)=>{const m=message as {id:number;action:string};if(m.action==='raise-price'){await pool.query('UPDATE products SET price_sale=21 WHERE idBusiness=? AND idProduct=?',[browserTenant.business.idBusiness,products[0].idProduct]);child.send({id:m.id,ok:true});}});
         let output='';child.stdout.on('data',chunk=>output+=String(chunk));child.stderr.on('data',chunk=>output+=String(chunk));
         const status=await new Promise<number|null>(resolve=>child.once('exit',resolve));expect(status,output).toBe(0);expect(await countRows('sales','idBusiness=?',[browserTenant.business.idBusiness])).toBe(1);expect(Number((await querySingleRow<RowDataPacket>('SELECT total FROM sales WHERE idBusiness=?',[browserTenant.business.idBusiness]))?.total)).toBe(21);

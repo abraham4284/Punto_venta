@@ -507,7 +507,7 @@ export const useSales = ({ business, customers }: { business: BusinessResponse |
       const f=commercialSaleFailure(e);setError(f.message);setFieldErrors(f.fields);
       if(f.uncertain||f.code==="IDEMPOTENCY_KEY_CONFLICT"||f.code==="COMMERCIAL_RETRY_REQUIRED"){setUnresolved(true);setConflict(f.code==="IDEMPOTENCY_KEY_CONFLICT");}
       else{attempt.current=null;setUnresolved(false);if(f.code==="BELOW_COST_CONFIRMATION_REQUIRED"){setNeedsBelowCost(true);setAcceptBelowCost(false);}if(f.code==="COMMERCIAL_REQUOTE_REQUIRED"){commercial.invalidate();}}
-      return {status:false,message:f.message,refreshPricing:f.code.startsWith("WHOLESALE_"),reviewRequired:f.code==="COMMERCIAL_REQUOTE_REQUIRED"||f.code==="BELOW_COST_CONFIRMATION_REQUIRED"};
+      return {status:false,message:f.message,refreshCash:f.code==="OPEN_CASH_SESSION_REQUIRED",refreshPricing:f.code.startsWith("WHOLESALE_"),reviewRequired:f.code==="COMMERCIAL_REQUOTE_REQUIRED"||f.code==="BELOW_COST_CONFIRMATION_REQUIRED"};
     }finally{submitLockRef.current=false;setSaving(false);setCommercialCommitting(false);}
   };
   const submitSale=submitCommercial;
@@ -519,8 +519,8 @@ export const useSales = ({ business, customers }: { business: BusinessResponse |
     setDraftError:(key:string,invalid:boolean)=>setDraftErrors(old=>{const next={...old};if(invalid)next[key]="Porcentaje inválido";else delete next[key];return next;}),bundles,commercial,commercialBlockReason,unresolved,conflict,
     acceptBelowCost,needsBelowCost,setAcceptBelowCost,deliveryFee,
     setDeliveryFee:(v:string)=>{if(!submitLockRef.current&&!attempt.current)setDeliveryFee(v);},
-    addBundle:(b:PosBundle)=>{if(submitLockRef.current||attempt.current||!header.idCustomer)return false;
-      const candidate=bundles.some(x=>x.definition.idBundle===b.idBundle)?bundles.map(x=>x.definition.idBundle===b.idBundle?{...x,quantity:x.quantity+1}:x):[...bundles,{key:createIdempotencyKey(),definition:b,quantity:1}];
+    addBundle:(b:PosBundle,quantity=1)=>{if(submitLockRef.current||attempt.current||!header.idCustomer||!Number.isSafeInteger(quantity)||quantity<1||quantity>1000000)return false;
+      const candidate=bundles.some(x=>x.definition.idBundle===b.idBundle)?bundles.map(x=>x.definition.idBundle===b.idBundle?{...x,quantity:x.quantity+quantity}:x):[...bundles,{key:createIdempotencyKey(),definition:b,quantity}];
       const components=b.components.flatMap(c=>c.product?[c.product]:[]);
       const next=getWholesalePricing(business,selectedCustomer,[...cart,...bundlePricingItems(candidate,[...components,...products.filter(p=>!components.some(c=>c.idProduct===p.idProduct))])],true);
       if(!b.prices[next.effectivePricingType==="RETAIL"?"retail":"wholesale"].eligible){setError("El combo requiere una compra que califique como mayorista.");return false;}catalog.rememberProducts(components);setBundles(candidate);return true;},

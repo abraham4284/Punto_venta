@@ -1,3 +1,4 @@
+import {timed,timedConnection,timingCount} from "../helpers/commercial-timing.helper.js";
 import type { Pool, PoolConnection } from "mysql2/promise";
 export const UTC_SESSION_SQL = "SET SESSION time_zone = '+00:00'";
 
@@ -6,8 +7,9 @@ export const UTC_SESSION_SQL = "SET SESSION time_zone = '+00:00'";
 // reconnect or resetOnRelease. No asynchronous connection event listener.
 export function utcSessionPool(raw: Pool): Pool {
   async function acquire(): Promise<PoolConnection> {
-    const connection = await raw.getConnection();
-    try { await connection.query(UTC_SESSION_SQL); return connection; }
+    timingCount("pool_acquisitions");
+    const connection = await timed("pool_wait",()=>raw.getConnection());
+    try { timingCount("sql_total");timingCount("sql_session");await timed("utc_init",()=>connection.query(UTC_SESSION_SQL)); return timedConnection(connection); }
     catch (error) { connection.destroy(); throw error; }
   }
   return new Proxy(raw, {

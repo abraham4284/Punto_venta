@@ -1,4 +1,5 @@
 import express from "express";
+import {commercialTiming} from "@/helpers/commercial-timing.helper.js";
 import morgan from "morgan";
 import cors, { type CorsOptions } from "cors";
 import cookieParser from "cookie-parser";
@@ -45,9 +46,10 @@ const corsOptions: CorsOptions = {
     "X-CSRF-Protection",
   ],
   methods: ["OPTIONS", "GET", "POST", "PUT", "PATCH", "DELETE"],
-  exposedHeaders: ["Set-Cookie"],
+  exposedHeaders: ["Set-Cookie","Server-Timing","X-Operation-Id"],
 };
 
+app.use(commercialTiming);
 app.use(helmet());
 app.use(cors(corsOptions));
 

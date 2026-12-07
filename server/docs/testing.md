@@ -72,3 +72,7 @@ UTC DB-free: `npx vitest run --config vitest.business-time.config.ts` sin setup 
 ## F1 comercial backend (2026-12-06)
 
 DB-free `node node_modules/vitest/vitest.mjs run --config vitest.commercial.config.ts --reporter=dot` hereda UTC/regresiones con pool/config mocks y setupFiles vacío. Gate real separado `node node_modules/vitest/vitest.mjs run --config vitest.commercial-integration.config.ts` PREPARED / NOT RUN; exige autorización loopback/DB test exacta y 010 + sales.sql aplicados por operador. Sin reset/DDL automático, fixtures UUID/cleanup FK. [Evidencias](../../docs/f1-commercial-pricing-backend-validation.md).
+
+## Validación comercial F2.3
+
+[Evidencia F2.3](../../docs/f2-3-commercial-performance-validation.md) distingue DB-free, gate HTTP/MySQL autenticado, navegador real y latencia simulada. Perfil opcional F23_PROFILE=true amplía el gate existente; F22_QA_ROOT y F23_PROFILE_LABEL definen salida. F22_BROWSER_QA=true mantiene el nombre del runner compartido, no significa evidencia histórica reutilizada. Ejecutar integración solo con autorización nueva y preflight loopback/test; nunca npm test backend por defecto. La evidencia incluye comparación comparable64 operaciones antes/después y8 adicionales solo después, más límites de muestra/hosting.

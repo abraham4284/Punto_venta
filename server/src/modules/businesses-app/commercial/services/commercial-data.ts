@@ -1,3 +1,4 @@
+import {timed} from "@/helpers/commercial-timing.helper.js";
 import type { PoolConnection, RowDataPacket } from "mysql2/promise";
 import { pool } from "@/db/db.js";
 import type { Bundle, Product, Promotion, Window } from "../types/index.js";
@@ -44,6 +45,7 @@ export async function stock(db: Db, business: number, deposit: number, ids: numb
     return new Map((await rows(db, `SELECT idProduct,quantity FROM stock WHERE idBusiness=? AND idDeposit=? AND idProduct IN (?) ORDER BY idProduct ${lock ? "FOR UPDATE" : ""}`, [business, deposit, ids])).map(function map(r) { return [Number(r.idProduct), Number(r.quantity)]; }));
 }
 export async function transaction<T>(work: (db: PoolConnection) => Promise<T>, consistentRead = false): Promise<T> {
+    return timed("transaction_total",async()=>{
     const db = await pool.getConnection();
     try {
         // One transaction only; do not change pooled session isolation defaults.
@@ -60,4 +62,5 @@ export async function transaction<T>(work: (db: PoolConnection) => Promise<T>, c
     finally {
         db.release();
     }
+    });
 }

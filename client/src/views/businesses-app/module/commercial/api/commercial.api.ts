@@ -5,3 +5,5 @@ export const getDefinitionRequest = (kind:CommercialKind,id:number,signal?:Abort
 export const saveDefinitionRequest = (kind:CommercialKind,id:number|null,input:DefinitionInput) => id==null?axios.post<CommercialEnvelope<CommercialDefinition>>(`/${kind}`,input):axios.put<CommercialEnvelope<CommercialDefinition>>(`/${kind}/${id}`,input);
 export const archiveDefinitionRequest = (kind:CommercialKind,id:number) => axios.delete<CommercialEnvelope<CommercialDefinition>>(`/${kind}/${id}`);
 export const previewDefinitionRequest = (kind:CommercialKind,id:number,idDeposit:number,pricingType:PricingTier,signal?:AbortSignal) => axios.get<CommercialEnvelope<CommercialPreview>>(`/${kind}/${id}/preview`,{params:{idDeposit,pricingType},signal});
+
+export const componentProductsRequest=(params:{idDeposit:number;search?:string;ids?:string;page?:number;limit?:number},signal?:AbortSignal)=>axios.get<CommercialEnvelope<PageData<import("../types").ProductOption>>>('/bundles/component-products',{params,signal});

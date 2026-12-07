@@ -32,7 +32,7 @@ const compile = (file) => {
 
 
 
-const {projectPos,posEconomicIdentity}=await import(compile(resolve(root,'views/businesses-app/module/sales/helpers/pos-pricing.helper.ts')));
+const {projectPos,posEconomicIdentity,bundleResidualCapacity}=await import(compile(resolve(root,'views/businesses-app/module/sales/helpers/pos-pricing.helper.ts')));
 const product=(id=1)=>({idProduct:id,name:'Test',barcode:'A'+id,imageUrl:null,priceSale:17000,priceWholesale:14000,unitType:'UNIT',stockQuantity:1000,isActive:true,idDeposit:3,asOf:'2026-12-06T20:00:00Z',prices:{retail:{basePrice:17000,effectivePrice:17000,offer:null,reason:null},wholesale:{basePrice:14000,effectivePrice:14000,offer:null,reason:null}}});
 const cart=(p,extra={})=>({...p,quantity:1,manualUnitPrice:null,discountPercent:0,discountAmount:0,unitPrice:17000,total:17000,subtotalBeforeDiscount:17000,...extra});
 test('net global exact 13770',()=>{const p=product();const q=projectPos([cart(p,{discountPercent:10})],[],[p],'RETAIL',10,0);assert.equal(q.total,13770);assert.equal(q.discountTotal,3230);});
@@ -42,3 +42,7 @@ test('empty resets delivery and totals',()=>{const q=projectPos([],[],[],'RETAIL
 test('joint demand detects missing stock',()=>{const p=product();p.stockQuantity=1;const q=projectPos([cart(p,{quantity:2})],[],[p],'RETAIL',0,0);assert.equal(q.canCommit,false);});
 for(const n of [1,10,50,100])test(`deterministic ${n} rows and 20 recalculations`,()=>{const products=Array.from({length:n},(_,i)=>product(i+1));const items=products.map(p=>cart(p));for(let edit=0;edit<20;edit++){const q=projectPos(items,[],products,'RETAIL',10,0);assert.equal(q.total,n*15300);assert.equal(q.breakdown.length,n);}});
 test('identity detects equal-total origin, stock, revision and tier changes',()=>{const p=product(),q=projectPos([cart(p)],[],[p],'RETAIL',0,0);for(const mutate of [r=>r.pricingType='WHOLESALE',r=>r.breakdown[0].origin='MANUAL',r=>r.availability[0].availableQuantity--,r=>r.definitions[0].revision=2]){const changed=structuredClone(q);mutate(changed);assert.notEqual(posEconomicIdentity(q),posEconomicIdentity(changed));}});
+
+test('combo residual subtracts loose items, itself and other combos exactly once',()=>{const p=product();p.stockQuantity=10;const a={idBundle:1,components:[{idProduct:1,quantity:2,product:p}]},b={idBundle:2,components:[{idProduct:1,quantity:1,product:p}]};const items=[cart(p,{quantity:3})],bundles=[{definition:a,quantity:2},{definition:b,quantity:2}];assert.equal(bundleResidualCapacity(a,items,bundles),0);assert.equal(bundleResidualCapacity(a,items,bundles.slice(0,1)),1);assert.equal(bundleResidualCapacity(a,items,[{definition:a,quantity:10}]),0);});
+
+test('combo picker respects intent and quantity caps while still allowing existing lines',()=>{const p=product();p.stockQuantity=2000000;const a={idBundle:1,components:[{idProduct:1,quantity:1,product:p}]};assert.equal(bundleResidualCapacity(a,[],[{definition:a,quantity:1000000}]),0);assert.equal(bundleResidualCapacity(a,Array.from({length:100},(_,i)=>cart({...p,idProduct:i+2})),[]),0);});

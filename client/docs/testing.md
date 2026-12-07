@@ -60,3 +60,7 @@ Suite comercial ampliada: 100 pruebas persistentes; todas las suites `scripts/*.
 ## F2.1 — UX comercial
 
 112 pruebas comerciales y527 frontend aprobadas; se preservan las100 comerciales F2 y agregan12 de flags independientes/confirmación/read-only, miniatura, diferencias de quote y ruta/términos. Build/lint acotado PASS; lint global mantiene8 errores/2 avisos ajenos. QA navegador mock19 escenarios a320/390/768/1366, incluidos diálogos/foco, fotos fixture/fallback, revisión/recotización, replay incierto, publicación y recovery por permiso. Sin nueva DB/HTTP real ni repetición de gates; UI+API autenticada sigue pendiente para master. [Detalle y artefactos](../../docs/f2-commercial-pricing-frontend-validation.md).
+
+## Validación comercial F2.3
+
+[Evidencia F2.3](../../docs/f2-3-commercial-performance-validation.md) distingue DB-free, gate HTTP/MySQL autenticado, navegador real y latencia simulada. Perfil opcional F23_PROFILE=true amplía el gate existente; F22_QA_ROOT y F23_PROFILE_LABEL definen salida. F22_BROWSER_QA=true mantiene el nombre del runner compartido, no significa evidencia histórica reutilizada. Ejecutar integración solo con autorización nueva y preflight loopback/test; nunca npm test backend por defecto. La evidencia incluye comparación comparable64 operaciones antes/después y8 adicionales solo después, más límites de muestra/hosting.

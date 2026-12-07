@@ -1,3 +1,5 @@
+import type {PoolConnection} from "mysql2/promise";
+import {Decimal} from "decimal.js";
 import type { RowDataPacket } from "mysql2";
 import { pool } from "@/db/db.js";
 import type {
@@ -13,7 +15,6 @@ import type {
   NotificationTotalRow,
   PlatformNotificationTarget,
   StockEvaluationInput,
-  StockEvaluationRow,
 } from "../types/index.js";
 
 function parseMetadata(value: string | Record<string, unknown> | null): Record<string, unknown> | null {
@@ -52,6 +53,7 @@ function uniqueNumbers(values: number[] | undefined): number[] {
 async function getBusinessRecipientUserIds(
   idBusiness: number,
   target: BusinessNotificationTarget,
+  db:Pick<PoolConnection,"query">=pool,
 ): Promise<number[]> {
   const explicitUserIds = uniqueNumbers(target.userIds);
   const roles = target.roles ?? [];
@@ -60,7 +62,7 @@ async function getBusinessRecipientUserIds(
     return explicitUserIds;
   }
 
-  const [rows] = await pool.query<RowDataPacket[]>(
+  const [rows] = await db.query<RowDataPacket[]>(
     `SELECT bu.idUser
        FROM business_users bu
        INNER JOIN users u ON u.idUser = bu.idUser
@@ -120,8 +122,8 @@ async function callCreateNotificationProcedure(params: {
   createdByPlatformUserId?: number | null;
   recipientUserIds: number[];
   recipientPlatformUserIds: number[];
-}): Promise<number> {
-  const [rows] = await pool.query<RowDataPacket[]>(
+},db:Pick<PoolConnection,"query">=pool): Promise<number> {
+  const [rows] = await db.query<RowDataPacket[]>(
     "CALL sp_notifications_create(?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
     [
       params.context,
@@ -239,96 +241,33 @@ export async function safeResolveBusinessNotificationByDeduplicationKey(
   }
 }
 
-export async function evaluateStockNotification(
-  input: StockEvaluationInput,
-): Promise<void> {
-  const [rows] = await pool.query<StockEvaluationRow[]>(
-    `SELECT s.idBusiness,
-            s.idProduct,
-            s.idDeposit,
-            p.name AS productName,
-            d.name AS depositName,
-            s.quantity,
-            p.stock_min AS stockMin
-       FROM stock s
-       INNER JOIN products p ON p.idProduct = s.idProduct AND p.idBusiness = s.idBusiness
-       INNER JOIN deposits d ON d.idDeposit = s.idDeposit AND d.idBusiness = s.idBusiness
-      WHERE s.idBusiness = ?
-        AND s.idProduct = ?
-        AND s.idDeposit = ?
-      LIMIT 1`,
-    [input.idBusiness, input.idProduct, input.idDeposit],
-  );
-  const stock = rows[0];
-
-  if (!stock) {
-    return;
+/** Synchronous postcommit batch; locks current stock before resolving/creating alerts. */
+export async function evaluateStockNotificationsBatch(input:{idBusiness:number;idDeposit:number;idProducts:number[]}):Promise<void>{
+ const ids=uniqueNumbers(input.idProducts).sort((a,b)=>a-b);if(!ids.length)return;
+ const db=await pool.getConnection();
+ try{
+  await db.beginTransaction();
+  // Match Sales product -> deposit -> stock ordering; no stale pre-lock quantity is used.
+  const [products]=await db.query<RowDataPacket[]>('SELECT idProduct,name,stock_min FROM products WHERE idBusiness=? AND idProduct IN (?) ORDER BY idProduct FOR UPDATE',[input.idBusiness,ids]);
+  const [deposits]=await db.query<RowDataPacket[]>('SELECT idDeposit,name FROM deposits WHERE idBusiness=? AND idDeposit=? LOCK IN SHARE MODE',[input.idBusiness,input.idDeposit]);
+  const [stocks]=await db.query<RowDataPacket[]>('SELECT idProduct,quantity FROM stock WHERE idBusiness=? AND idDeposit=? AND idProduct IN (?) ORDER BY idProduct FOR UPDATE',[input.idBusiness,input.idDeposit,ids]);
+  const resolve:string[]=[],alerts:CreateBusinessNotificationInput[]=[];
+  if(deposits[0])for(const stock of stocks){const product=products.find(p=>Number(p.idProduct)===Number(stock.idProduct));if(!product)continue;
+   const idProduct=Number(stock.idProduct),quantity=Number(stock.quantity),stockMin=Number(product.stock_min??0),criticalKey=`STOCK_CRITICAL:B${input.idBusiness}:P${idProduct}:D${input.idDeposit}`,outKey=`STOCK_OUT:B${input.idBusiness}:P${idProduct}:D${input.idDeposit}`;
+   const out=new Decimal(quantity).lte(0),critical=!out&&new Decimal(quantity).lte(stockMin);
+   if(!out)resolve.push(outKey);if(!critical)resolve.push(criticalKey);
+   if(out||critical)alerts.push({idBusiness:input.idBusiness,type:out?'STOCK_OUT':'STOCK_CRITICAL',severity:out?'ERROR':'WARNING',title:out?'Producto sin stock':'Stock critico',message:out?`${product.name} quedo sin stock en ${deposits[0].name}.`:`${product.name} esta por debajo del minimo en ${deposits[0].name}.`,actionUrl:'/admin/stock',metadata:{idProduct,idDeposit:input.idDeposit,productName:product.name,depositName:deposits[0].name,quantity,stockMin},deduplicationKey:out?outKey:criticalKey,roles:['OWNER','ADMIN']});
   }
-
-  const quantity = Number(stock.quantity);
-  const stockMin = Number(stock.stockMin ?? 0);
-  const criticalKey = `STOCK_CRITICAL:B${input.idBusiness}:P${input.idProduct}:D${input.idDeposit}`;
-  const outKey = `STOCK_OUT:B${input.idBusiness}:P${input.idProduct}:D${input.idDeposit}`;
-
-  if (quantity <= 0) {
-    await safeResolveBusinessNotificationByDeduplicationKey(input.idBusiness, criticalKey);
-    await createBusinessNotification({
-      idBusiness: input.idBusiness,
-      type: "STOCK_OUT",
-      severity: "ERROR",
-      title: "Producto sin stock",
-      message: `${stock.productName} quedo sin stock en ${stock.depositName}.`,
-      actionUrl: "/admin/stock",
-      metadata: {
-        idProduct: input.idProduct,
-        idDeposit: input.idDeposit,
-        productName: stock.productName,
-        depositName: stock.depositName,
-        quantity,
-        stockMin,
-      },
-      deduplicationKey: outKey,
-      roles: ["OWNER", "ADMIN"],
-    });
-    return;
-  }
-
-  if (quantity <= stockMin) {
-    await safeResolveBusinessNotificationByDeduplicationKey(input.idBusiness, outKey);
-    await createBusinessNotification({
-      idBusiness: input.idBusiness,
-      type: "STOCK_CRITICAL",
-      severity: "WARNING",
-      title: "Stock critico",
-      message: `${stock.productName} esta por debajo del minimo en ${stock.depositName}.`,
-      actionUrl: "/admin/stock",
-      metadata: {
-        idProduct: input.idProduct,
-        idDeposit: input.idDeposit,
-        productName: stock.productName,
-        depositName: stock.depositName,
-        quantity,
-        stockMin,
-      },
-      deduplicationKey: criticalKey,
-      roles: ["OWNER", "ADMIN"],
-    });
-    return;
-  }
-
-  await safeResolveBusinessNotificationByDeduplicationKey(input.idBusiness, criticalKey);
-  await safeResolveBusinessNotificationByDeduplicationKey(input.idBusiness, outKey);
+  if(resolve.length)await db.query("UPDATE notifications SET status='RESOLVED',resolved_at=NOW() WHERE context='BUSINESS' AND idBusiness=? AND status='ACTIVE' AND deduplication_key IN (?)",[input.idBusiness,resolve]);
+  if(alerts.length){const recipients=await getBusinessRecipientUserIds(input.idBusiness,{roles:['OWNER','ADMIN']},db);if(recipients.length)for(const alert of alerts)await callCreateNotificationProcedure({context:'BUSINESS',idBusiness:input.idBusiness,type:alert.type,severity:alert.severity,title:alert.title,message:alert.message,actionUrl:alert.actionUrl,metadata:alert.metadata,deduplicationKey:alert.deduplicationKey,recipientUserIds:recipients,recipientPlatformUserIds:[]},db);}
+  await db.commit();
+ }catch(error){await db.rollback();throw error;}finally{db.release();}
 }
-
-export async function safeEvaluateStockNotification(
-  input: StockEvaluationInput,
-): Promise<void> {
-  try {
-    await evaluateStockNotification(input);
-  } catch (error) {
-    console.error({ message: "Error evaluando alerta de stock", error });
-  }
+export async function safeEvaluateStockNotificationsBatch(input:{idBusiness:number;idDeposit:number;idProducts:number[]}):Promise<void>{
+ for(let attempt=0;attempt<2;attempt++)try{await evaluateStockNotificationsBatch(input);return;}catch(error){const code=(error as {code?:string})?.code;const conflict=code==='ER_LOCK_DEADLOCK'||code==='ER_LOCK_WAIT_TIMEOUT';if(conflict&&attempt===0)continue;console.error({event:'stock_notification_failed',code:conflict?code:'EVALUATION_FAILED'});return;}
 }
+export async function evaluateStockNotification(input:StockEvaluationInput):Promise<void>{return evaluateStockNotificationsBatch({...input,idProducts:[input.idProduct]});}
+export async function safeEvaluateStockNotification(input:StockEvaluationInput):Promise<void>{return safeEvaluateStockNotificationsBatch({...input,idProducts:[input.idProduct]});}
 
 export async function getBusinessNotificationsService(
   idBusiness: number,
