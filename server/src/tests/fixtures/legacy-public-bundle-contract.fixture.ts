@@ -1,0 +1,4 @@
+// Faithful fixture of the pre-F2.5 producer shape; not the external catalog repository.
+import {z} from "zod";
+const price=z.object({eligible:z.boolean(),effectivePrice:z.number().nullable(),savings:z.number().nullable(),reason:z.string().nullable(),warnings:z.array(z.string()).optional()}).strict();
+export const legacyPublicBundleSchema=z.object({idBundle:z.number(),name:z.string(),slug:z.string(),description:z.string().nullable(),imageUrl:z.string().nullable(),mode:z.enum(['AUTO_RETAIL','AUTO_WHOLESALE','FIXED_PRICE']),components:z.array(z.object({idProduct:z.number(),slug:z.string(),name:z.string(),imageUrl:z.string().nullable(),quantity:z.number()}).strict()),stockAvailable:z.number(),availabilityStatus:z.enum(['in_stock','out_of_stock']),prices:z.object({retail:price,wholesale:price}).strict(),startsAt:z.string().nullable(),endsAt:z.string().nullable(),showCountdown:z.boolean()}).strict();

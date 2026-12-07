@@ -68,3 +68,7 @@ Suite comercial ampliada: 100 pruebas persistentes; todas las suites `scripts/*.
 ## Validación enfocada F2.4
 
 [Evidencia F2.4](../../docs/f2-4-commercial-performance-validation.md): suite DB-free comercial, equivalencia cliente/servidor y gate existente extendido. F24_FOCUSED=true limita perfil a1/3líneas y usa rama de navegador F2.4, sin repetir todas las capturas/matriz histórica. F23_PROFILE/F23_PROFILE_LABEL y F22_BROWSER_QA/F22_QA_ROOT conservan nombres del harness compartido. Integración solo con autorización nueva, preflight loopback/test y fixtures UUID; no ejecutar contra conexión remota activa ni aplicar SQL. Comparativa distingue preparación del fixture de peticiones del cobro medido.
+
+## Gate F2.5
+
+[Evidencia F2.5](../../docs/f2-5-sales-dual-bundles-validation.md): F25_FOCUSED=true añade preflight011 antes de fixtures, casos duales/referencia/legacy público y rama de navegador bajo demanda. F22_BROWSER_QA/F22_QA_ROOT mantienen nombres compartidos. Esquema actualizado **por operador** y autorización nueva obligatorios. Perfil histórico se omite deliberadamente; no repetir matriz F2.3. Fixture selector=1 del entrypoint QA no autentica ni usa DB: solo comprueba layout con datos sintéticos, separado de navegador/API real.

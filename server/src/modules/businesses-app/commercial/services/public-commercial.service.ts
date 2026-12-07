@@ -1,4 +1,5 @@
-import { Decimal } from "decimal.js";
+import { Decimal as DecimalJs } from "decimal.js";
+const Decimal=DecimalJs.clone({precision:60,rounding:DecimalJs.ROUND_HALF_UP});
 import { pool } from "@/db/db.js";
 import { publicCatalogConfig } from "@/config/public-catalog.config.js";
 import { sqlUtc } from "@/helpers/business-time.helper.js";
@@ -34,6 +35,7 @@ export async function publicBundles(filter: {
     page: number;
     limit: number;
     search: string;
+    contractVersion?:1|2;
 }, slug?: string) {
     if (!publicCatalogConfig.enabled || !publicCatalogConfig.businessSlug)
         throw new CommercialError("CATALOG_UNAVAILABLE", 404);
@@ -43,7 +45,8 @@ export async function publicBundles(filter: {
     if (!business)
         throw new CommercialError("CATALOG_UNAVAILABLE", 404);
     const now = new Date(), sqlNow = sqlUtc(now), idBusiness = Number(business.idBusiness);
-    const predicate = `FROM product_bundles b WHERE b.idBusiness=? AND b.enabled=1 AND b.published=1 AND (b.starts_at IS NULL OR b.starts_at<=?) AND (b.ends_at IS NULL OR b.ends_at>?) AND (?='' OR b.name LIKE CONCAT('%',?,'%')) AND (? IS NULL OR b.slug=?) AND EXISTS (SELECT 1 FROM product_bundle_items bi WHERE bi.idBusiness=b.idBusiness AND bi.idBundle=b.idBundle) AND NOT EXISTS (SELECT 1 FROM product_bundle_items bi JOIN products p ON p.idBusiness=bi.idBusiness AND p.idProduct=bi.idProduct JOIN product_categories c ON c.idBusiness=p.idBusiness AND c.idProductCategory=p.idProductCategory WHERE bi.idBusiness=b.idBusiness AND bi.idBundle=b.idBundle AND (p.is_active<>1 OR c.is_active<>1 OR p.unit_type<>'UNIT' OR p.sale_mode<>'STOCK'))`;
+    const legacyVisibility=filter.contractVersion===2?'':"AND b.mode<>'CUSTOM_PRICES'";
+    const predicate = `FROM product_bundles b WHERE b.idBusiness=? ${legacyVisibility} AND b.enabled=1 AND b.published=1 AND (b.starts_at IS NULL OR b.starts_at<=?) AND (b.ends_at IS NULL OR b.ends_at>?) AND (?='' OR b.name LIKE CONCAT('%',?,'%')) AND (? IS NULL OR b.slug=?) AND EXISTS (SELECT 1 FROM product_bundle_items bi WHERE bi.idBusiness=b.idBusiness AND bi.idBundle=b.idBundle) AND NOT EXISTS (SELECT 1 FROM product_bundle_items bi JOIN products p ON p.idBusiness=bi.idBusiness AND p.idProduct=bi.idProduct JOIN product_categories c ON c.idBusiness=p.idBusiness AND c.idProductCategory=p.idProductCategory WHERE bi.idBusiness=b.idBusiness AND bi.idBundle=b.idBundle AND (p.is_active<>1 OR c.is_active<>1 OR p.unit_type<>'UNIT' OR p.sale_mode<>'STOCK'))`;
     const args = [idBusiness, sqlNow, sqlNow, filter.search, filter.search, slug ?? null, slug ?? null];
     const count = await rows(db, `SELECT COUNT(*) AS total ${predicate}`, args);
     const page = await rows(db, `SELECT b.idBundle ${predicate} ORDER BY b.name,b.idBundle LIMIT ? OFFSET ?`, [...args, slug ? 1 : filter.limit, slug ? 0 : (filter.page - 1) * filter.limit]);
@@ -75,7 +78,10 @@ export async function publicBundles(filter: {
             }
         }
         const capacity = [...byDeposit.values()].reduce(function sum(s, stocks) { return s + bundleCapacity(b, catalog, stocks); }, 0);
-        return { idBundle: b.idBundle, name: b.name, slug: b.slug, description: b.description, imageUrl: b.imageUrl, mode: b.mode, components: b.components.map(function dto(c) { const p = catalog.get(c.idProduct)!; return { idProduct: p.idProduct, slug: p.slug, name: p.name, imageUrl: p.imageUrl, quantity: c.quantity }; }), stockAvailable: capacity, availabilityStatus: capacity > 0 ? "in_stock" : "out_of_stock", prices: { retail: tierPrice("RETAIL"), wholesale: tierPrice("WHOLESALE") }, startsAt: b.startsAt, endsAt: b.endsAt, showCountdown: b.showCountdown && b.endsAt != null };
+        const retail=tierPrice('RETAIL'),wholesale=tierPrice('WHOLESALE');
+        if(b.mode==='CUSTOM_PRICES'&&retail.eligible&&wholesale.eligible&&new Decimal(wholesale.effectivePrice!).gt(retail.effectivePrice!)){retail.warnings?.push('RETAIL_BELOW_WHOLESALE');wholesale.warnings?.push('RETAIL_BELOW_WHOLESALE');}
+        const commercialSavings=retail.eligible&&wholesale.eligible&&new Decimal(retail.effectivePrice!).gt(wholesale.effectivePrice!)?{amount:money(new Decimal(retail.effectivePrice!).minus(wholesale.effectivePrice!)),percentage:money(new Decimal(retail.effectivePrice!).minus(wholesale.effectivePrice!).div(retail.effectivePrice!).mul(100))}:null;
+        return { idBundle: b.idBundle, name: b.name, slug: b.slug, description: b.description, imageUrl: b.imageUrl, mode: b.mode, components: b.components.map(function dto(c) { const p = catalog.get(c.idProduct)!; return { idProduct: p.idProduct, slug: p.slug, name: p.name, imageUrl: p.imageUrl, quantity: c.quantity }; }), stockAvailable: capacity, availabilityStatus: capacity > 0 ? "in_stock" : "out_of_stock", prices: { retail, wholesale }, ...(filter.contractVersion===2?{commercialSavings,contractVersion:2,canonicalMode:b.mode}:{}), startsAt: b.startsAt, endsAt: b.endsAt, showCountdown: b.showCountdown && b.endsAt != null };
     });
     return { items, asOf: now.toISOString(), wholesaleIsEstimate: true, nextPriceChangeAt: nextBoundary([...definitions.values()], now), pagination: { page: filter.page, limit: filter.limit, totalRecords: Number(count[0].total), totalPages: Math.max(1, Math.ceil(Number(count[0].total) / filter.limit)) } };
     }, true);
