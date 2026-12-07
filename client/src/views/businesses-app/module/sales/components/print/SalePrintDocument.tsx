@@ -1,3 +1,4 @@
+import { groupCommercialHistory,commercialOrigins } from "../../helpers/commercial-sale.helpers";
 import { formatBusinessDate as formatDate } from "@/helpers/businessDate";
 import { useState } from "react";
 import { createPortal } from "react-dom";
@@ -48,6 +49,8 @@ const PrintField = ({ label, children }: { label: string; children: ReactNode })
 
 /** Same content for isolated previews and the body-level print document. */
 export const SalePrintContent = ({ sale, business, customer, grossSubtotal }: SalePrintDocumentProps) => {
+  const grouped=groupCommercialHistory(sale.items,sale.commercialDetails??[]);
+  const printRows=grouped.groups;
   const businessName = business?.name?.trim() || "Cajora";
   const businessType = business?.businessType ? businessTypeLabels[business.businessType] ?? business.businessType : null;
   const customerName = customer?.fullName || sale.customerName || "Consumidor final";
@@ -100,19 +103,21 @@ export const SalePrintContent = ({ sale, business, customer, grossSubtotal }: Sa
         <colgroup><col className="sale-print-photo-col" /><col /><col className="sale-print-quantity-col" /><col className="sale-print-price-col" /><col className="sale-print-total-col" /></colgroup>
         <thead><tr><th scope="col">Foto</th><th scope="col">Producto</th><th scope="col" className="sale-print-numeric">Cant.</th><th scope="col" className="sale-print-numeric">Precio unit.</th><th scope="col" className="sale-print-numeric">Total</th></tr></thead>
         <tbody>
-          {sale.items.map((item) => (
-            <tr key={item.idSaleDetail}>
-              <td><PrintImage key={item.productImageUrl || "no-image"} src={item.productImageUrl} label={item.productName} /></td>
+          {printRows.map((row) => {const item=row.items[0];return (
+            <tr key={row.key}>
+              <td><PrintImage key={row.imageUrl || "no-image"} src={row.imageUrl} label={row.name} /></td>
               <td className="sale-print-product">
-                <p className="sale-print-product-name">{item.productName}</p>
-                {item.barcode?.trim() && <p className="sale-print-product-code">{item.barcode}</p>}
-                {item.discount > 0 && <p className="sale-print-line-discount">Descuento de línea: {formatCurrency(item.discount)}</p>}
+                <p className="sale-print-product-name">{row.name}</p>
+                {row.origin!=="LEGACY"&&<p className="sale-print-product-code">{commercialOrigins[row.origin]}</p>}
+                {row.origin==="BUNDLE"&&<p className="sale-print-product-code">{row.items.map(p=>`${p.productName} × ${p.quantity}`).join(" · ")}</p>}
+                {row.origin!=="BUNDLE"&&item.barcode?.trim() && <p className="sale-print-product-code">{item.barcode}</p>}
+                {row.origin!=="BUNDLE"&&item.discount > 0 && <p className="sale-print-line-discount">Descuento de línea: {formatCurrency(item.discount)}</p>}
               </td>
-              <td className="sale-print-numeric sale-print-quantity">{quantityFormatter.format(item.quantity)}</td>
-              <td className="sale-print-numeric">{formatCurrency(item.unitPrice)}</td>
-              <td className="sale-print-numeric sale-print-line-total">{formatCurrency(item.total)}</td>
+              <td className="sale-print-numeric sale-print-quantity">{quantityFormatter.format(row.quantity)}</td>
+              <td className="sale-print-numeric">{formatCurrency(row.unitPrice)}</td>
+              <td className="sale-print-numeric sale-print-line-total">{formatCurrency(row.total)}</td>
             </tr>
-          ))}
+          );})}
         </tbody>
       </table>
 

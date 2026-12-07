@@ -1,7 +1,10 @@
 import { Router } from "express";
 import { requirePermission } from "@/middlewares/requirePermission.middleware.js";
-import { commitController, definitionController, detailsController, quoteController } from "../controllers/commercial.controller.js";
+import { componentProductsController,posCatalogController,commitController, definitionController, detailsController, quoteController } from "../controllers/commercial.controller.js";
 const router = Router();
+router.get("/bundles/component-products",requirePermission("bundles.view"),requirePermission("products.view"),componentProductsController);
+router.get("/sales/pos/products",requirePermission("sales.create"),posCatalogController);
+router.get("/sales/pos/bundles",requirePermission("sales.create"),requirePermission("bundles.view"),posCatalogController);
 for (const [path, permission] of [["bundles", "bundles"], ["product-promotions", "product_promotions"]]) {
     router.get(`/${path}`, requirePermission(`${permission}.view`), definitionController);
     router.get(`/${path}/:id/preview`, requirePermission(`${permission}.view`), requirePermission("commercial.costs.view"), definitionController);

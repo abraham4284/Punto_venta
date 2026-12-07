@@ -109,12 +109,13 @@ export function bundleCapacity(bundle: Bundle, products: Map<number, Product>, s
     }
     return Number.isFinite(capacity) ? capacity : 0;
 }
-export function resolve(intents: Intent[], products: Map<number, Product>, promotions: Promotion[], bundles: Map<number, Bundle>, tier: Tier, now: Date): Resolution {
+export function resolve(intents: Intent[], products: Map<number, Product>, promotions: Promotion[], bundles: Map<number, Bundle>, tier: Tier, now: Date, v2?:{percentages:number[];globalPercent:number}): Resolution {
+    const breakdown:NonNullable<Resolution["breakdown"]>=[];
     const lines: PhysicalLine[] = [], warnings = new Set<string>();
     for (const [index, intent] of intents.entries()) {
         if (intent.kind === "PRODUCT") {
             const p = products.get(intent.id);
-            if (!p?.active)
+            if (!p?.active || v2&&!p.categoryActive)
                 throw new CommercialError("PRODUCT_UNAVAILABLE");
             const base = basePrice(p, tier);
             const active = promotions.filter(function eligible(x) { return x.idProduct === p.idProduct && x.tier === tier && promotionPrice(p, x, now) != null; });
@@ -122,12 +123,15 @@ export function resolve(intents: Intent[], products: Map<number, Product>, promo
                 throw new CommercialError("PROMOTION_OVERLAP", 409);
             const promo = intent.mode === "MANUAL" ? null : active[0] ?? null;
             const price = intent.mode === "MANUAL" ? intent.manualUnitPrice! : promo ? promotionPrice(p, promo, now)!.effectivePrice : base;
-            if (promo && intent.discount > 0)
+            if (!v2 && promo && intent.discount > 0)
                 throw new CommercialError("DISCOUNT_STACKING_FORBIDDEN");
             const gross = money(new Decimal(price).mul(intent.quantity));
-            if (intent.discount > gross)
-                throw new CommercialError("INVALID_DISCOUNT");
-            lines.push({ idProduct: p.idProduct, quantity: intent.quantity, unitPrice: price, discount: intent.discount, total: money(new Decimal(gross).minus(intent.discount)), commercialSnapshot: { origin: intent.mode === "MANUAL" ? "MANUAL" : promo ? "PROMOTION" : "BASE", baseUnitPrice: base, promotion: promo, bundle: null } });
+            const lineDiscount=v2?money(new Decimal(gross).mul(v2.percentages[index]).div(100)):intent.discount;
+            const globalDiscount=v2&&!promo?money(new Decimal(gross).minus(lineDiscount).mul(v2.globalPercent).div(100)):0;
+            const discount=money(new Decimal(lineDiscount).plus(globalDiscount));
+            if(discount>gross)throw new CommercialError("INVALID_DISCOUNT");
+            if(v2)breakdown.push({intentIndex:index,kind:"PRODUCT",id:intent.id,quantity:intent.quantity,unitPrice:price,baseUnitPrice:base,origin:intent.mode==="MANUAL"?"MANUAL":promo?"PROMOTION":"BASE",promotionSavings:promo?money(new Decimal(money(new Decimal(base).mul(intent.quantity))).minus(gross)):0,lineDiscountAmount:lineDiscount,globalDiscountAmount:globalDiscount,total:money(new Decimal(gross).minus(discount))});
+            lines.push({ idProduct: p.idProduct, quantity: intent.quantity, unitPrice: price, discount, total: money(new Decimal(gross).minus(discount)), commercialSnapshot: { origin: intent.mode === "MANUAL" ? "MANUAL" : promo ? "PROMOTION" : "BASE", baseUnitPrice: base, promotion: promo, bundle: null } });
         }
         else {
             const b = bundles.get(intent.id);
@@ -141,6 +145,7 @@ export function resolve(intents: Intent[], products: Map<number, Product>, promo
                 if (new Decimal(price).gt(wholesale))
                     warnings.add("AUTO_RETAIL_ABOVE_WHOLESALE");
             }
+            if(v2)breakdown.push({intentIndex:index,kind:"BUNDLE",id:intent.id,quantity:intent.quantity,unitPrice:price,baseUnitPrice:price,origin:"BUNDLE",promotionSavings:0,lineDiscountAmount:0,globalDiscountAmount:0,total:money(new Decimal(price).mul(intent.quantity))});
             const snapshot = { ...b, groupKey: `${index}:${b.idBundle}`, quantity: intent.quantity, unitPrice: price, total: money(new Decimal(price).mul(intent.quantity)) };
             for (const item of allocate(b, intent.quantity, products, tier))
                 lines.push({ ...item, discount: 0, total: money(new Decimal(item.unitPrice).mul(item.quantity)), commercialSnapshot: { origin: "BUNDLE", baseUnitPrice: basePrice(products.get(item.idProduct)!, b.mode === "AUTO_WHOLESALE" ? "WHOLESALE" : "RETAIL"), promotion: null, bundle: snapshot } });
@@ -152,10 +157,10 @@ export function resolve(intents: Intent[], products: Map<number, Product>, promo
     let subtotal = new Decimal(0), discount = new Decimal(0);
     for (const line of lines) {
         const p = products.get(line.idProduct)!;
-        if ((p.unitType === "UNIT" && !Number.isInteger(line.quantity)) || new Decimal(line.quantity).decimalPlaces() > 2)
+        if ((p.unitType === "UNIT" && !Number.isInteger(line.quantity)) || new Decimal(line.quantity).decimalPlaces() > 2 || v2&&line.quantity>1000000)
             throw new CommercialError("INVALID_QUANTITY");
         demand.set(p.idProduct, (demand.get(p.idProduct) ?? new Decimal(0)).plus(line.quantity));
-        subtotal = subtotal.plus(new Decimal(line.unitPrice).mul(line.quantity));
+        subtotal = subtotal.plus(v2?money(new Decimal(line.unitPrice).mul(line.quantity)):new Decimal(line.unitPrice).mul(line.quantity));
         discount = discount.plus(line.discount);
         if (new Decimal(line.total).lt(new Decimal(p.cost).mul(line.quantity)))
             warnings.add("BELOW_COST");
@@ -176,5 +181,5 @@ export function resolve(intents: Intent[], products: Map<number, Product>, promo
     }
     if (money(subtotal.minus(discount)) !== money(lines.reduce(function sum(s, l) { return s.plus(l.total); }, new Decimal(0))))
         throw new CommercialError("LINE_ROUNDING_CONFLICT");
-    return { lines, subtotal: money(subtotal), discountTotal: money(discount), total: money(subtotal.minus(discount)), warnings: [...warnings], demand: [...demand].sort(function byId(a, b) { return a[0] - b[0]; }).map(function output([idProduct, q]) { return { idProduct, quantity: q.toNumber() }; }) };
+    return { ...(v2?{breakdown}:{}),lines, subtotal: money(subtotal), discountTotal: money(discount), total: money(subtotal.minus(discount)), warnings: [...warnings], demand: [...demand].sort(function byId(a, b) { return a[0] - b[0]; }).map(function output([idProduct, q]) { return { idProduct, quantity: q.toNumber() }; }) };
 }

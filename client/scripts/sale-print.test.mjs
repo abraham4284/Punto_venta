@@ -45,4 +45,22 @@ if(qaOutput){
  test("cancelled sale keeps readable amounts and explicit status",()=>{const html=render(salePrintFixtures.G);assert.ok(text(html).includes("Cancelada"));assert.ok(text(html).includes("Venta cancelada"));assert.ok(!html.includes("rotate"));});
  test("notes preserve line breaks and escape markup",()=>{const fixture=structuredClone(salePrintFixtures.B);fixture.sale.observation="Primera línea\n<script>NO_SCRIPT</script>";const html=render(fixture);assert.ok(html.includes("Primera línea\n&lt;script&gt;"));assert.ok(!html.includes("<script>"));});
  test("print isolation and pagination are scoped to the Sales portal",()=>{const source=readFileSync(componentPath,"utf8"),html=render(salePrintFixtures.E);assert.ok(source.includes("createPortal"));assert.ok(source.includes("document.body"));assert.ok(html.includes("body:has(&gt; .sale-print-root)")||html.includes("body:has(> .sale-print-root)"));assert.ok(html.includes("table-header-group"));assert.ok(html.includes("page-break-inside: avoid"));assert.ok(!html.includes("min-h-[1120px]"));assert.ok(!html.includes('class="print-container'));});
+ const bundlePrintFixture=(imageUrl)=>{
+  const fixture=structuredClone(salePrintFixtures.A);
+  fixture.sale.items=fixture.sale.items.slice(0,2).map((p,index)=>({...p,idSaleDetail:index+1,idProduct:index+1,quantity:1,unitPrice:10,discount:0,total:10,productImageUrl:`https://example.test/component-${index+1}.png`}));
+  const bundle={idBundle:7,name:'Combo con foto histórica',imageUrl,quantity:1,unitPrice:20,total:20,groupKey:'0:7',components:[{idProduct:1,quantity:1},{idProduct:2,quantity:1}]};
+  fixture.sale.commercialDetails=fixture.sale.items.map(p=>({...p,origin:'BUNDLE',baseUnitPrice:10,promotion:null,bundle,groupKey:'0:7'}));
+  fixture.sale.subtotal=20;fixture.sale.discountTotal=0;fixture.sale.total=20;fixture.grossSubtotal=20;
+  return fixture;
+ };
+ test('combo print uses its historical snapshot image instead of a component image',()=>{
+  const fixture=bundlePrintFixture('https://example.test/historical-combo.png'),before=structuredClone(fixture);
+  const html=render(fixture),body=html.match(/<tbody>[\s\S]*?<\/tbody>/)?.[0];
+  assert.ok(body.includes('src="https://example.test/historical-combo.png"'));assert.ok(body.includes('alt="Combo con foto histórica"'));assert.ok(!body.includes('src="https://example.test/component-'));
+  assert.equal((body.match(/<tr>/g)||[]).length,1);assert.deepEqual(fixture,before);
+ });
+ for(const image of [null,undefined])test(`combo without snapshot image (${image}) keeps fallback and never borrows a component photo`,()=>{
+  const body=render(bundlePrintFixture(image)).match(/<tbody>[\s\S]*?<\/tbody>/)?.[0];assert.ok(body.includes('aria-label="Sin imagen"'));assert.ok(!body.includes('<img'));
+ });
+
 }

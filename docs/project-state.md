@@ -1,5 +1,46 @@
 # Estado vigente de Cajora
+
+## F2.4 Buscador y confirmación directa — 2026-12-07
+
+Base dev/4713cff inicialmente limpia. Nueva Venta muestra coincidencias locales del texto actual con barcode exacto prioritario, páginas/cache contextual hasta24, entidades hasta600, TTL30s/frontera y remoto paginado cuando la cobertura es incompleta. Precarga, escáner y búsqueda tienen peticiones independientes; cancelación/errores tardíos no sustituyen resultados actuales. Selección explícita se conserva entre consultas; al cambiar depósito se revalida stock contextual, incluso0, sin Enter inválido.
+
+POST /sales/commercial agrega pricingVersion3 con expectedEconomy v1 estricto: proyección física/centavos, reglas, revisiones, composición, descuentos, disponibilidad y totales, sin costos ni firma pretendida. Resuelve una vez bajo locks y compara, preservando Sales, pago, caja, mayorista y replay previo. Revisión local explícita permite un POST normal sin quote/current previo; rechazo confirmado puede pedir quote excepcional y nueva aceptación. V1/v2 y Orders conservan contratos/huellas. POS recupera barcode en la lectura existente y verifica depósito una vez en la lectura consistente. Sin schema/procedure ni SQL que sincronizar.
+
+575 frontend/551 backend DB-free, builds/lint acotado y gate real38/38 aprobados. Búsqueda local36,01ms y revisión→éxito2105,51ms con2s HTTP simulados, una muestra de navegador; no hosting. Comparativa local n3 por caso: 1línea44→31 llamadas de confirmación; 3líneas46→33 (incluye quote anterior eliminado). READY FOR QA, pendiente revisión del operador y medición Railway/Hostinger ≤5s habitual/p95 con muestra suficiente. Sin commit/push/deploy ni conexión remota. [Contrato, evidencia y rollback](f2-4-commercial-performance-validation.md). Los apartados siguientes conservan evidencia histórica.
+
+## F2.3 Rendimiento transaccional y UX — 2026-12-06
+
+Sobre dev/d98e9e7 inicialmente limpio: instrumentación HTTP/driver sin datos sensibles, snapshots agrupados con IDs reales, notificaciones síncronas agrupadas con lectura bloqueada del stock actual y destinatarios únicos, reutilización del contexto transaccional y de la conexión de respuesta. El commit sigue siendo autoridad de caja; se elimina GET current redundante al cobrar y se refresca ante cierre confirmado. Sin cambios de economía v2, huellas v1/v2, SQL, permisos por defecto ni imagen histórica.
+
+Combos POS: caché por depósito/búsqueda/página, debounce mínimo2, deduplicación/cancelación, diálogo persistente A/B, capacidad residual compartida y cierre con foco. Administración: depósito antes de componentes, lectura privada con bundles.view + products.view, stock real/costo condicionado y borrador conservado al cambiar contexto; depósito no persistido en definición. Promociones conservan su selector.
+
+Frontend542/backend541 DB-free, ambos builds, lint frontend acotado y gate HTTP/MySQL/navegador32/32 aprobados en loopback/test autorizado. Repetición navegador31 PASS/1 perfil omitido. Muestra normal30 líneas: 266→60 llamadas driver, p50 HTTP89,90→38,67ms (n3, local). READY FOR QA, pendiente revisión del operador y latencia remota; no READY FOR PRODUCTION ni despliegue. Sin DDL/reset/migraciones ni conexión remota. [Evidencia, límites y rollback](f2-3-commercial-performance-validation.md). Los apartados siguientes conservan la historia anterior.
+
+Corrección posterior F2.2 (2026-12-06): el comprobante A4 ya toma la foto del snapshot del combo; antes se forzaba null y la agrupación descartaba imageUrl. Productos individuales conservan su foto; combos históricos sin foto mantienen fallback. Frontend únicamente, sin consultas nuevas ni cambios en importes/DB. [Verificación y límites](f2-commercial-pricing-frontend-validation.md#corrección--imagen-del-combo-en-comprobante-2026-12-06).
+
+## F2.2 Nueva Venta unificada — 2026-12-06
+
+Sobre dev/6cd7877 inicialmente limpio, POS único comercial v2: precarga privada de productos/combos, ambos tiers y promociones internas, Decimal.js instantáneo sin quote por edición, global neto BASE/MANUAL y línea sobre oferta; combos con cliente y primera compra calificadora. Revisión de cambios final, costo/pagos/stock y retry exacto con navegación protegida. `/sales`, Orders, v1/fingerprints e históricos conservados; subtotal detalle/A4 desde cabecera persistida. Sin schema/procedures/migraciones, catálogo externo, campañas reales, commit/push ni deploy.
+
+537 tests frontend,536 backend DB-free, builds/lint acotado y gate real27/27 con navegador/API/MySQL8.0.33 loopback/test aprobados; cleanup UUID y FKs activas. Baseline hook anterior20HTTP vs POS0 en20ediciones/2s de latencia; alta local hasta100productos, combo mixto, cambio maestro, pérdida de respuesta y replay sin duplicación. READY FOR QA; no certificación productiva. Pendiente contraste del preview original Perfumería/Laly (sin code/status), QA de volumen/operación y despliegue coordinado. [Evidencias, límites y rollout](f2-commercial-pricing-frontend-validation.md#f22--pos-unificado-y-qa-real-2026-12-06). Los apartados siguientes conservan la historia F2/F2.1.
+
+## F2.1 UX comercial — 2026-12-06
+
+Sobre dev/acee6cf limpio se independizó habilitación/publicación con confirmación en ambos sentidos y defaults false, retirando la guarda anterior por F3. Miniaturas privadas, selector de combos en diálogo, carrito compacto y revisión explícita del quote antes del cobro; recuperación corregida a sales/history por permiso. 527/527 tests (112 comerciales), QA mock 19 escenarios, build/lint acotado aprobados; lint global conserva deuda ajena. READY FOR QA condicionado a navegador conectado a API aislada antes de master; no DB/gate/smoke nuevos, SQL, runtime backend, catálogo, Git de escritura ni deploy. F1 gate21 y F2 smoke3 son evidencias históricas. Publicación real recomendada apagada hasta consumidor compatible, sin impedir uso independiente de Cajora. [Evidencia F2.1 y límites](f2-commercial-pricing-frontend-validation.md).
+
+Los apartados siguientes conservan el cierre F2 y su estado operativo anterior a este refinamiento.
+
+## Cierre funcional F2 — 2026-12-06
+
+Sobre dev/2325737 limpio se completó Nueva Venta comercial opt-in con autoridad de quote, cobro/replay congelado, grupos históricos/costos protegidos, impresión y contexto de devolución; enabled interno confirmado y published nuevo retenido hasta F3. 515/515 tests frontend (100 comerciales), build/lint acotado, QA mock 18 escenarios responsive y smoke HTTP/MySQL test autorizado 3/3 aprobados; cleanup cero residuos/FKs activas. READY FOR QA, sin commit/push/deploy ni runtime backend/SQL/catálogo tocado. E2E navegador conectado a API y revisión operativa antes de master/producción pendientes. [Evidencias y límites](f2-commercial-pricing-frontend-validation.md).
+
+Las actualizaciones siguientes conservan el estado histórico anterior al cierre funcional; el CRUD provisional ya no representa el alcance vigente.
 ## Actualización operativa informada — 2026-12-06
+
+F2 al 2026-12-06 sobre dev/fa1e27e: CRUD/UI comercial provisional implementado según alcance acotado por el operador. Nuevas páginas Combos/Promociones, permisos/menú, formularios estrictos, UTC y preview/estimación sin venta. Gate F1 resuelto: **21/21 PASS** real en MySQL 8.0.33 loopback/test, cleanup sin residuos. Nueva Venta comercial, detalle histórico e impresión aún no integrados; F2 completa pendiente, ya no bloqueada por gate. Backend/SQL/catálogo externo intactos, salvo fixtures autorizados en DB test y cleanup. [Evidencia y alcance](f2-commercial-pricing-frontend-validation.md).
+
+F1 DEPLOYED / DB SYNCHRONIZED Local/Test-QA/Producción según operador (010+sales.sql), referencias remotas/PR200/201 y Railway SUCCESS aportadas, sin nueva verificación remota/DB por Codex. Gate F1 real 21/21 PASS posterior a resolver conexión local; 520 DB-free previos conservan su evidencia histórica. Los párrafos siguientes conservan el estado histórico al implementar F1, supersedido en rollout por esta confirmación.
+
 
 Al 2026-12-06, F1 comercial implementada backend sobre dev / 5930181 con checkout limpio: definiciones de combos/promociones por tenant, resolver único, quote/commit opt-in, reparto físico exacto, snapshots/costo nuevo también en legacy y Order→Sale, APIs públicas aditivas sin costos/cache obsoleto. Sin cambios client/catalogo-web ni reglas temporales de ADR-014. DB-free/build/baseline validados; 010 y sales.sql nuevos NO APLICADOS, F1 NO DESPLEGADA. Gate HTTP/MySQL/EXPLAIN preparado, no ejecutado. READY FOR QA condicionado a preparación/autorización; NOT READY FOR PRODUCTION. No habilitar campañas hasta F2/F3 compatibles. [Evidencia/rollout](f1-commercial-pricing-backend-validation.md) · [Contrato/handoff](../server/docs/commercial-pricing.md).
 

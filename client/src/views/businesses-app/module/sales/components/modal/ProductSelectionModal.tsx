@@ -1,3 +1,5 @@
+import {matchingProducts,productResultKey} from "../../helpers/product-search.helper";
+import type {PosPage,PosProduct} from "../../types/commercial";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Minus, Plus, Search, X } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
@@ -7,16 +9,20 @@ import type {
   PriceType,
   ProductUnitType,
   ProductSelection,
-  ProductWithStockResponse,
+  SaleSelectableProduct,
 } from "../../types";
 import { PRODUCT_UNIT_TYPE_OPTIONS } from "../../types";
 
 type Props = {
   isOpen: boolean;
-  products: ProductWithStockResponse[];
+  products: SaleSelectableProduct[];
   priceType: PriceType;
   requireWholesalePrice?: boolean;
   loading: boolean;
+  onSearch?: (search:string,page?:number)=>unknown;
+  complete?:boolean;
+  searchResults?:Map<string,{data?:PosPage<PosProduct>;pending:boolean;error:string|null;expires:number}>;
+  onCancelSearch?:()=>void;
   onClose: () => void;
   onConfirm: (items: ProductSelection[]) => void;
 };
@@ -32,7 +38,7 @@ const formatMoney = (value: number): string => {
   }).format(value);
 };
 
-const cannotUseWholesale = (product: ProductWithStockResponse, required: boolean): boolean =>
+const cannotUseWholesale = (product: SaleSelectableProduct, required: boolean): boolean =>
   required && (product.priceWholesale == null || !Number.isFinite(product.priceWholesale) || product.priceWholesale <= 0);
 
 const getUnitOption = (unitType: ProductUnitType) => {
@@ -47,7 +53,7 @@ const getQuantityStep = (unitType: ProductUnitType): number => {
 
 const normalizeQuantity = (
   value: number,
-  product: ProductWithStockResponse,
+  product: SaleSelectableProduct,
 ): number => {
   if (!Number.isFinite(value)) return 0;
 
@@ -60,7 +66,7 @@ const normalizeQuantity = (
   return Number(boundedQuantity.toFixed(2));
 };
 
-const getDefaultQuantity = (product: ProductWithStockResponse): number => {
+const getDefaultQuantity = (product: SaleSelectableProduct): number => {
   if (product.stockQuantity <= 0) return 0;
 
   return product.unitType === "UNIT" ? 1 : Math.min(1, product.stockQuantity);
@@ -72,41 +78,26 @@ export const ProductSelectionModal = ({
   priceType,
   requireWholesalePrice = false,
   loading,
+  onSearch,searchResults,complete=false,onCancelSearch,
   onClose,
   onConfirm,
 }: Props) => {
   const inputRef = useRef<HTMLInputElement | null>(null);
   const [search, setSearch] = useState("");
-  const [debouncedSearch, setDebouncedSearch] = useState("");
+  const [page,setPage]=useState(1);
+  const [pickedProducts,setPickedProducts]=useState<Record<number,SaleSelectableProduct>>({});
   const [quantities, setQuantities] = useState<Record<number, number>>({});
   const [selectedIndex, setSelectedIndex] = useState(0);
 
-  const filteredProducts = useMemo(() => {
-    const value = debouncedSearch.trim().toLowerCase();
-
-    if (value.length < MIN_SEARCH_LENGTH) return [];
-
-    return products
-      .filter((product) => {
-        return (
-          product.name.toLowerCase().includes(value) ||
-          product.barcode?.toLowerCase().includes(value)
-        );
-      })
-      .slice(0, MAX_VISIBLE_PRODUCTS);
-  }, [products, debouncedSearch]);
-  const selectedProduct =
-    filteredProducts[Math.min(selectedIndex, filteredProducts.length - 1)];
-
-  const hasEnoughSearch = debouncedSearch.trim().length >= MIN_SEARCH_LENGTH;
-
-  useEffect(() => {
-    const timeoutId = window.setTimeout(() => {
-      setDebouncedSearch(search);
-    }, 180);
-
-    return () => window.clearTimeout(timeoutId);
-  }, [search]);
+  const result=searchResults?.get(productResultKey(search,page));
+  const fresh=result?.data&&result.expires>performance.now()?result.data:undefined;
+  const filteredProducts=useMemo(()=>matchingProducts(fresh?.items??(page===1?products:[]),search).slice(0,fresh?100:MAX_VISIBLE_PRODUCTS),[fresh,products,search,page]);
+  const selectedProduct=filteredProducts[Math.min(selectedIndex,filteredProducts.length-1)];
+  const hasEnoughSearch=search.trim().length>=MIN_SEARCH_LENGTH||filteredProducts.some(p=>p.barcode?.trim().toLowerCase()===search.trim().toLowerCase());
+  const pending=!!onSearch&&!complete&&search.trim().length>=MIN_SEARCH_LENGTH&&!fresh&&!result?.error;
+  const searchPage=fresh?.pagination;
+  useEffect(()=>{if(!isOpen||loading||complete||search.trim().length<MIN_SEARCH_LENGTH)return;const timer=setTimeout(()=>onSearch?.(search,page),280);return()=>clearTimeout(timer);},[isOpen,loading,complete,search,page,onSearch]);
+  useEffect(()=>()=>onCancelSearch?.(),[isOpen,onCancelSearch]);
 
   useEffect(() => {
     if (!isOpen) return;
@@ -118,8 +109,9 @@ export const ProductSelectionModal = ({
     return () => window.clearTimeout(timeoutId);
   }, [isOpen]);
 
-  const updateQuantity = (product: ProductWithStockResponse, value: number) => {
+  const updateQuantity = (product: SaleSelectableProduct, value: number) => {
     const nextQuantity = normalizeQuantity(value, product);
+    setPickedProducts(old=>({...old,[product.idProduct]:product}));
 
     setQuantities((current) => ({
       ...current,
@@ -129,9 +121,9 @@ export const ProductSelectionModal = ({
 
   const resetModalState = useCallback(() => {
     setSearch("");
-    setDebouncedSearch("");
-    setQuantities({});
-  }, []);
+    setPage(1);onCancelSearch?.();
+    setQuantities({});setPickedProducts({});
+  }, [onCancelSearch]);
 
   const handleClose = useCallback(() => {
     resetModalState();
@@ -139,13 +131,13 @@ export const ProductSelectionModal = ({
   }, [onClose, resetModalState]);
 
   const selectedItems = useMemo(() => {
-    return products
+    return Object.values(pickedProducts)
       .map((product) => ({
         product,
         quantity: quantities[product.idProduct] ?? 0,
       }))
       .filter((item) => item.quantity > 0);
-  }, [products, quantities]);
+  }, [pickedProducts, quantities]);
 
   const handleConfirm = useCallback(() => {
     if (selectedItems.length === 0 || selectedItems.some(({ product }) => cannotUseWholesale(product, requireWholesalePrice))) return;
@@ -154,18 +146,18 @@ export const ProductSelectionModal = ({
   }, [onConfirm, resetModalState, selectedItems, requireWholesalePrice]);
 
   const handleQuickAdd = useCallback(
-    (product: ProductWithStockResponse) => {
+    (product: SaleSelectableProduct) => {
       const withoutWholesale = cannotUseWholesale(product, requireWholesalePrice);
       const disabled = product.stockQuantity <= 0 || withoutWholesale;
 
-      if (disabled) return;
+      if (disabled) return false;
 
       const quantity = getDefaultQuantity(product);
 
-      if (quantity <= 0) return;
+      if (quantity <= 0) return false;
 
       onConfirm([{ product, quantity }]);
-      resetModalState();
+      resetModalState();return true;
     },
     [onConfirm, requireWholesalePrice, resetModalState],
   );
@@ -200,7 +192,7 @@ export const ProductSelectionModal = ({
         }
 
         const value = search.trim().toLowerCase();
-        const exactBarcodeProduct = products.find((product) => {
+        const exactBarcodeProduct = filteredProducts.find((product) => {
           return product.barcode?.trim().toLowerCase() === value;
         });
         const productToAdd = exactBarcodeProduct ?? selectedProduct;
@@ -208,8 +200,7 @@ export const ProductSelectionModal = ({
         if (!productToAdd) return;
 
         event.preventDefault();
-        handleQuickAdd(productToAdd);
-        handleClose();
+        if(handleQuickAdd(productToAdd))handleClose();
       }
     };
 
@@ -217,7 +208,7 @@ export const ProductSelectionModal = ({
 
     return () => document.removeEventListener("keydown", handleModalKeyDown);
   }, [
-    filteredProducts.length,
+    filteredProducts,
     handleClose,
     handleConfirm,
     handleQuickAdd,
@@ -258,10 +249,11 @@ export const ProductSelectionModal = ({
         <div className="relative">
           <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
           <Input
+            id="pos-product-search"
             ref={inputRef}
             value={search}
             onChange={(event) => {
-              setSearch(event.target.value);
+              onCancelSearch?.();setPage(1);setSearch(event.target.value);
               setSelectedIndex(0);
             }}
             placeholder="Buscar por nombre o codigo..."
@@ -280,14 +272,14 @@ export const ProductSelectionModal = ({
               Escribi al menos {MIN_SEARCH_LENGTH} caracteres para buscar
               productos.
             </div>
-          ) : filteredProducts.length === 0 ? (
+          ) : filteredProducts.length === 0 && pending ? (<p role="status">Buscando productos…</p>) : filteredProducts.length === 0 && result?.error ? (<div role="alert">{result.error}<Button onClick={()=>onSearch?.(search,page)}>Reintentar</Button></div>) : filteredProducts.length === 0 ? (
             <div className="py-12 text-center text-sm text-muted-foreground">
               No se encontraron productos disponibles para esta busqueda.
             </div>
           ) : (
             <div className="space-y-3">
               <p className="text-xs text-muted-foreground">
-                Mostrando hasta {MAX_VISIBLE_PRODUCTS} resultados. Afina la
+                {pending?"Resultados locales parciales · Buscando productos…":complete||fresh?"Resultados de la búsqueda actual.":"Resultados locales parciales."} Afina la
                 busqueda si no ves el producto.
               </p>
               <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
@@ -400,6 +392,8 @@ export const ProductSelectionModal = ({
           )}
         </div>
 
+        {result?.error&&filteredProducts.length>0&&<div role="alert">{result.error}<Button onClick={()=>onSearch?.(search,page)}>Reintentar búsqueda</Button></div>}
+        {onSearch&&searchPage&&<nav className="flex justify-between gap-2 p-3"><Button type="button" variant="outline" disabled={searchPage.page<=1} onClick={()=>{onCancelSearch?.();setPage(searchPage.page-1);}}>Anterior</Button><span>Página {searchPage.page} de {searchPage.totalPages}</span><Button type="button" variant="outline" disabled={searchPage.page>=searchPage.totalPages} onClick={()=>{onCancelSearch?.();setPage(searchPage.page+1);}}>Siguiente</Button></nav>}
         <div className="flex justify-end gap-2 border-t pt-4">
           <Button type="button" variant="outline" onClick={handleClose}>
             Cancelar

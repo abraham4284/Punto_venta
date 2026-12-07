@@ -1,3 +1,4 @@
+import type { CommercialHistoryLine } from "./commercial";
 import type { DeliveryProviderInput, DeliveryProviderPayload } from "../../deliveries/helpers/delivery-provider.helpers";
 export type SalePricingType = "RETAIL" | "WHOLESALE";
 export type PriceType = "SALE" | "WHOLESALE";
@@ -121,7 +122,7 @@ export interface CartItem {
 }
 
 export interface ProductSelection {
-  product: ProductWithStockResponse;
+  product: SaleSelectableProduct;
   quantity: number;
 }
 
@@ -261,6 +262,7 @@ export interface SaleDeliveryResponse extends DeliveryProviderPayload {
 }
 
 export interface SaleWithDetailsResponse extends SaleResponse {
+  commercialDetails?: CommercialHistoryLine[];
   items: SaleDetailResponse[];
   payments: SalePaymentResponse[];
   delivery: SaleDeliveryResponse | null;
@@ -336,3 +338,5 @@ export interface SaleMetricsData {
   cancelledPercentage: number;
   completedTotal: number;
 }
+
+export type SaleSelectableProduct = Pick<ProductWithStockResponse, "idProduct"|"name"|"barcode"|"imageUrl"|"priceSale"|"priceWholesale"|"unitType"|"isActive"|"stockQuantity">;

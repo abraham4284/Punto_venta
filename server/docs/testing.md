@@ -72,3 +72,11 @@ UTC DB-free: `npx vitest run --config vitest.business-time.config.ts` sin setup 
 ## F1 comercial backend (2026-12-06)
 
 DB-free `node node_modules/vitest/vitest.mjs run --config vitest.commercial.config.ts --reporter=dot` hereda UTC/regresiones con pool/config mocks y setupFiles vacío. Gate real separado `node node_modules/vitest/vitest.mjs run --config vitest.commercial-integration.config.ts` PREPARED / NOT RUN; exige autorización loopback/DB test exacta y 010 + sales.sql aplicados por operador. Sin reset/DDL automático, fixtures UUID/cleanup FK. [Evidencias](../../docs/f1-commercial-pricing-backend-validation.md).
+
+## Validación comercial F2.3
+
+[Evidencia F2.3](../../docs/f2-3-commercial-performance-validation.md) distingue DB-free, gate HTTP/MySQL autenticado, navegador real y latencia simulada. Perfil opcional F23_PROFILE=true amplía el gate existente; F22_QA_ROOT y F23_PROFILE_LABEL definen salida. F22_BROWSER_QA=true mantiene el nombre del runner compartido, no significa evidencia histórica reutilizada. Ejecutar integración solo con autorización nueva y preflight loopback/test; nunca npm test backend por defecto. La evidencia incluye comparación comparable64 operaciones antes/después y8 adicionales solo después, más límites de muestra/hosting.
+
+## Validación enfocada F2.4
+
+[Evidencia F2.4](../../docs/f2-4-commercial-performance-validation.md): suite DB-free comercial, equivalencia cliente/servidor y gate existente extendido. F24_FOCUSED=true limita perfil a1/3líneas y usa rama de navegador F2.4, sin repetir todas las capturas/matriz histórica. F23_PROFILE/F23_PROFILE_LABEL y F22_BROWSER_QA/F22_QA_ROOT conservan nombres del harness compartido. Integración solo con autorización nueva, preflight loopback/test y fixtures UUID; no ejecutar contra conexión remota activa ni aplicar SQL. Comparativa distingue preparación del fixture de peticiones del cobro medido.

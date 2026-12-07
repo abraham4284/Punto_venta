@@ -1,14 +1,15 @@
+import {directExpectation} from "@/modules/businesses-app/commercial/helpers/direct-expectation.js";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { Decimal } from "decimal.js";
 const mocks = vi.hoisted(function state() { return { query: vi.fn(), begin: vi.fn(), commit: vi.fn(), rollback: vi.fn(), release: vi.fn(), getConnection: vi.fn(), create: vi.fn(), sale: vi.fn(), notify: vi.fn() }; });
 vi.mock("@/db/db.js", function db() { return { pool: { query: mocks.query, getConnection: mocks.getConnection } }; });
 vi.mock("@/modules/businesses-app/sales/services/sales.service.js", function sales() { return { createSaleWithinTransaction: mocks.create, getSaleByIdService: mocks.sale }; });
-vi.mock("@/modules/notifications/services/notifications.service.js", function notify() { return { safeEvaluateStockNotification: mocks.notify }; });
+vi.mock("@/modules/notifications/services/notifications.service.js", function notify() { return { safeEvaluateStockNotificationsBatch: mocks.notify }; });
 vi.mock("@/config/public-catalog.config.js", function config() { return { publicCatalogConfig: { enabled: true, businessSlug: "qa-only" } }; });
 import { commercialQuote, commitCommercial, intentFingerprint } from "@/modules/businesses-app/commercial/services/commercial-sales.service.js";
 import { publicProductPrices, publicBundles } from "@/modules/businesses-app/commercial/services/public-commercial.service.js";
 import { saveDefinition, previewDefinition } from "@/modules/businesses-app/commercial/services/definitions.service.js";
-import { bundleSchema, commitSchema, promotionSchema, quoteSchema } from "@/modules/businesses-app/commercial/validations/commercial.validations.js";
+import { bundleSchema, commitSchema, commitV1Schema,commitV3Schema,quoteV2Schema, promotionSchema, quoteV1Schema as quoteSchema } from "@/modules/businesses-app/commercial/validations/commercial.validations.js";
 import { calculateReturn } from "@/modules/businesses-app/sale-returns/helpers/sale-returns.helper.js";
 import type { ReturnContext } from "@/modules/businesses-app/sale-returns/types/index.js";
 const key = "00000000-0000-4000-8000-000000000001";
@@ -19,9 +20,10 @@ let offers: typeof offer[], cost: string, quantity: number, request: {
     idSale: number | null;
 } | null, sqls: string[];
 function input() { return quoteSchema.parse({ idDeposit: 3, items: [{ kind: "PRODUCT", id: 1, quantity: 2 }] }); }
-async function body() { const q = await commercialQuote(7, 8, input()); return commitSchema.parse({ ...input(), idCashSession: 4, expectedSignature: q.signature, expectedTotal: q.total, payments: [{ idPaymentMethod: 1, amount: q.total, status: "CONFIRMED" }] }); }
+async function body() { const q = await commercialQuote(7, 8, input()); return commitV1Schema.parse({ ...input(), idCashSession: 4, expectedSignature: q.signature, expectedTotal: q.total, payments: [{ idPaymentMethod: 1, amount: q.total, status: "CONFIRMED" }] }); }
 async function query(sql: string, args: unknown[] = []): Promise<unknown[]> {
     sqls.push(sql);
+    if(sql.startsWith("SET TRANSACTION"))return [[]];
     if (sql.startsWith("INSERT INTO commercial_sale_requests")) {
         if (!request)
             request = { fingerprint: String(args[2]), idSale: null };
@@ -37,10 +39,10 @@ async function query(sql: string, args: unknown[] = []): Promise<unknown[]> {
         return [sql.includes("idempotency_key") ? [] : [{ idSale: 10 }]];
     if (sql.startsWith("SELECT cs.status"))
         return [[{ status: "OPEN", is_active: 1 }]];
-    if (sql.startsWith("SELECT is_active FROM customers"))
-        return [[{ is_active: 1 }]];
-    if (sql.startsWith("SELECT idBusiness FROM businesses"))
-        return [[{ idBusiness: 7 }]];
+    if (sql.startsWith("SELECT is_active FROM customers")||sql.startsWith("SELECT is_active,pricing_tier FROM customers"))
+        return [[{ is_active: 1,pricing_tier:"RETAIL" }]];
+    if (sql.startsWith("SELECT idBusiness FROM businesses")||sql.startsWith("SELECT idBusiness,wholesale_enabled"))
+        return [[{ idBusiness: 7,wholesale_enabled:0 }]];
     if (sql.startsWith("SELECT wholesale_enabled"))
         return [[{ wholesale_enabled: 1, wholesale_qualification_type: "AMOUNT", wholesale_minimum_amount: "30", wholesale_minimum_quantity: null }]];
     if (sql.startsWith("SELECT pricing_tier"))
@@ -62,7 +64,7 @@ async function query(sql: string, args: unknown[] = []): Promise<unknown[]> {
 beforeEach(function setup() { vi.clearAllMocks(); offers = []; cost = "5"; quantity = 100; request = null; sqls = []; mocks.query.mockImplementation(query); mocks.getConnection.mockResolvedValue({ query: mocks.query, beginTransaction: mocks.begin, commit: mocks.commit, rollback: mocks.rollback, release: mocks.release }); mocks.create.mockResolvedValue({ idSale: 10, alreadyProcessed: 0 }); mocks.sale.mockResolvedValue({ idSale: 10, total: 40 }); });
 describe("F1 transaction boundary with mocked DB", function transactions() {
     it("quote returns exact price and stock without any economic write", async function quote() { const q = await commercialQuote(7, 8, input()); expect(q).toMatchObject({ total: 40, canCommit: true, availability: [{ idProduct: 1, quantity: 2, availableQuantity: 100 }] }); expect(sqls.some(function mutation(s) { return /^(INSERT|UPDATE|DELETE|CALL)/.test(s); })).toBe(false); expect(mocks.create).not.toHaveBeenCalled(); expect(mocks.notify).not.toHaveBeenCalled(); });
-    it("commit reuses the shared Sales transaction and one UTC instant", async function commit() { const b = await body(); sqls = []; await commitCommercial(7, 8, key, b); expect(mocks.create).toHaveBeenCalledOnce(); const [db, data, now] = mocks.create.mock.calls[0]; expect(db.query).toBe(mocks.query); expect(data).toMatchObject({ idBusiness: 7, idUser: 8, total: 40, items: [{ idProduct: 1, quantity: 2, unitPrice: 20, commercialSnapshot: { origin: "BASE" } }] }); expect(now).toBeInstanceOf(Date); expect(mocks.commit).toHaveBeenCalledTimes(2); expect(mocks.notify).toHaveBeenCalledExactlyOnceWith({ idBusiness: 7, idProduct: 1, idDeposit: 3 }); expect(sqls.findIndex(function claim(s) { return s.startsWith("SELECT fingerprint"); })).toBeLessThan(sqls.findIndex(function price(s) { return s.startsWith("SELECT p.*"); })); });
+    it("commit reuses the shared Sales transaction and one UTC instant", async function commit() { const b = await body(); sqls = []; await commitCommercial(7, 8, key, b); expect(mocks.create).toHaveBeenCalledOnce(); const [db, data, now] = mocks.create.mock.calls[0]; expect(db.query).toBe(mocks.query); expect(data).toMatchObject({ idBusiness: 7, idUser: 8, total: 40, items: [{ idProduct: 1, quantity: 2, unitPrice: 20, commercialSnapshot: { origin: "BASE" } }] }); expect(now).toBeInstanceOf(Date); expect(mocks.commit).toHaveBeenCalledTimes(2); expect(mocks.notify).toHaveBeenCalledExactlyOnceWith({ idBusiness: 7, idProducts: [1], idDeposit: 3 }); expect(sqls.findIndex(function claim(s) { return s.startsWith("SELECT fingerprint"); })).toBeLessThan(sqls.findIndex(function price(s) { return s.startsWith("SELECT p.*"); })); });
     it.each(["promotion", "stock"])("changed %s requires 409 with rollback and no sale", async function changed(kind) {
         const b = await body();
         if (kind === "promotion")
@@ -149,4 +151,15 @@ describe("F1 refunds keep the paid physical allocation", function returns() {
         expect(new Decimal(first.total).plus(final.total).toNumber()).toBe(1);
         expect(() => calculateReturn(ctx, body(3, 1))).toThrow();
     });
+});
+
+it('historical anonymous bundle replay precedes the new customer rule',async()=>{const original=await body(),historical={...original,idCustomer:null,items:[{...original.items[0],kind:'BUNDLE' as const,id:1}]};request={fingerprint:intentFingerprint(historical),idSale:10};const response=await commitCommercial(7,8,key,historical);expect(response.idempotentReplay).toBe(true);expect(mocks.create).not.toHaveBeenCalled();});
+
+async function directBody(){const intent=quoteV2Schema.parse({idDeposit:3,pricingVersion:2,items:[{kind:"PRODUCT",id:1,quantity:2}]});const quote=await commercialQuote(7,8,intent);return commitV3Schema.parse({...intent,pricingVersion:3,idCashSession:4,expectedTotal:quote.total,expectedEconomy:directExpectation(quote,0),payments:[{idPaymentMethod:1,amount:quote.total,status:'CONFIRMED'}]});}
+describe('F2.4 direct commit',()=>{
+ it('resolves once under write transaction, no quote signature and stores original snapshots',async()=>{const b=await directBody();sqls=[];await commitCommercial(7,8,key,b);expect(sqls.filter(s=>s.startsWith('SELECT p.*'))).toHaveLength(1);expect(mocks.create).toHaveBeenCalledOnce();expect(mocks.create.mock.calls[0][1].items[0].commercialSnapshot.origin).toBe('BASE');});
+ it.each(['base','stock','origin','discount','revision','allocation'])('rejects changed expectation %s before any economic write',async(field)=>{const b=await directBody();if(field==='base')b.expectedEconomy.lines[0].baseUnitPrice++;if(field==='stock')b.expectedEconomy.availability[0].availableQuantity--;if(field==='origin')b.expectedEconomy.lines[0].origin='MANUAL';if(field==='discount')b.expectedEconomy.breakdown[0].lineDiscountAmount++;if(field==='revision')b.expectedEconomy.lines[0].promotion={idPromotion:2,revision:2,mode:'FIXED_PRICE',tier:'RETAIL',value:20};if(field==='allocation')b.expectedEconomy.lines[0].quantity++;await expect(commitCommercial(7,8,key,b)).rejects.toMatchObject({code:'COMMERCIAL_EXPECTATION_CHANGED',statusCode:409});expect(mocks.create).not.toHaveBeenCalled();expect(mocks.rollback).toHaveBeenCalledOnce();});
+ it('replays before changed stock/cost, expectation is part of new fingerprint',async()=>{const b=await directBody();await commitCommercial(7,8,key,b);quantity=0;cost='999';sqls=[];await expect(commitCommercial(7,8,key,b)).resolves.toMatchObject({idempotentReplay:true});expect(sqls.some(s=>s.startsWith('SELECT p.*'))).toBe(false);const changed=structuredClone(b);changed.expectedEconomy.availability[0].availableQuantity--;await expect(commitCommercial(7,8,key,changed)).rejects.toMatchObject({code:'IDEMPOTENCY_KEY_CONFLICT'});expect(mocks.create).toHaveBeenCalledOnce();});
+ it('below-cost consent still enforced using current private costs',async()=>{const b=await directBody();cost='30';await expect(commitCommercial(7,8,key,b)).rejects.toMatchObject({code:'BELOW_COST_CONFIRMATION_REQUIRED'});expect(mocks.create).not.toHaveBeenCalled();});
+ it('strict schema forbids signatures, costs, oversized expectations and old/new shape confusion',async()=>{const b=await directBody();expect(commitV3Schema.safeParse({...b,expectedSignature:'a'.repeat(64)}).success).toBe(false);expect(commitV3Schema.safeParse({...b,expectedEconomy:{...b.expectedEconomy,cost:1}}).success).toBe(false);expect(commitV3Schema.safeParse({...b,expectedEconomy:{...b.expectedEconomy,lines:Array(101).fill(b.expectedEconomy.lines[0])}}).success).toBe(false);});
 });

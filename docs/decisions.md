@@ -139,7 +139,7 @@ Operador confirma UTC y precio manual RETAIL/WHOLESALE **DEPLOYED**, pruebas man
 
 ## ADR-015 — Comercial opt-in, físicos como única economía y snapshots inmutables
 
-Fecha: 2026-12-06. Estado: implementado backend, DB-free validado; SQL/rollout nuevos pendientes y gate real preparado, no ejecutado.
+Fecha: 2026-12-06. Estado original: implementado backend, DB-free validado; SQL/rollout entonces pendientes. Actualización vigente al final: rollout confirmado por operador y gate real F1 21/21 aprobado.
 
 Combos y promociones son definiciones tenant-safe independientes de Products. Nunca productos ficticios, stock separado ni cambio de maestros. Publicación/habilitación default false permite desplegar F1 con consumidores legacy; no activar antes de F2/F3 compatibles y validación. Legacy/Orders conserva precios explícitos/pactados. Nuevo quote/commit comercial directo resuelve autoridad servidor y revalida bajo una transacción, reutilizando Sales y checks mayoristas (dry-run sin efectos en quote).
 
@@ -148,3 +148,39 @@ Asignación de combo por mayores restos en centavos y grupos de unidades con pre
 Idempotencia comercial usa claim/huella de intención propio y namespace protegido ante legacy/Order; replay precede a re-cotización y no depende de costos/reloj actuales. No refactorizar idempotencia legacy por conveniencia. Conserva firmas SQL 14/9; detalle devuelve idSaleDetail adicional interno. API pública aditiva sin costos ni sustitución de precios base; no-store y revalidación por servidor. Capacidad global de combo suma capacidades por depósitos completos, no min de stock agregado. Sin reserva ni garantía conjunta de carrito global.
 
 Decisiones/límites, errores, locks y handoff reales en [contrato comercial](../server/docs/commercial-pricing.md); SQL/rollback y evidencia en [validación F1 comercial](f1-commercial-pricing-backend-validation.md). ADR-014 no se modifica en su contrato temporal.
+
+## Actualización operativa F2 — 2026-12-06
+
+El contexto aportado por el operador informa DEV `fa1e27e6fdf4788d54d6f70db861555b10a0163a`, QA `324c023833c2c3d87a4411977f25a4c868ada9ba`, MASTER `67ba5cd5d72263868d0ca7de5ca2fe3d87f9355a`, árbol común `72d86bb26960767d530769df3f33a555b0d11e00`, PR #200/#201 promovidos y Railway SUCCESS de Cajora API/frontend/API VITRUNO a las 21:23 UTC (18:23 Argentina). F1 **DEPLOYED / DB SYNCHRONIZED** Local/Test-QA/Producción con 010 + sales.sql según operador; no es verificación independiente de DB ni una consulta remota de Codex. Checkout inicial F2 limpio en dev/fa1e27e sí inspeccionado.
+
+Gate real F1 resuelto y ejecutado el 2026-12-06: **21/21 PASS** en MySQL **8.0.33**, `127.0.0.1:3306`, `NODE_ENV=test`, DB exacta `punto_venta_integration_test`. El bloqueo inicial de configuración se resolvió con el perfil local existente, corroborado por el operador; credenciales solo en memoria, sin modificar .env ni crear .env.test. Preflight de la suite validó sesión UTC +00:00/driver Z, tablas, columna de costo, constraints/índices, cinco permisos, cuerpos/firmas Sales 14/9 y plan activo. Incluye HTTP autenticado, legacy, concurrencia/idempotencia, devoluciones/anulación y cinco EXPLAIN. Cleanup de fixtures UUID aprobado; postflight independiente: cero tenants/usuarios commercialtest y FK checks=1. Sin DDL/reset/migraciones, conexión remota ni datos productivos. Los gates históricos UTC y smokes externos no se certifican por este resultado.
+
+F2 implementa el CRUD/UI independiente provisional solicitado por el operador. El gate F1 ya no bloquea: está aprobado. Nueva Venta comercial, agrupación histórica, costo histórico en detalle e impresión siguen pendientes de implementación; F2 completa todavía no está entregada ni lista para promoción. No activar campañas reales con consumidores incompletos. [Evidencias y alcance pendiente](f2-commercial-pricing-frontend-validation.md).
+
+### ADR-015 — decisiones de consumo F2 (2026-12-06)
+
+Modo comercial explícito en Nueva Venta; quote único como autoridad y revisión previa al cobro. Descuento global solo legacy: en comercial se mantiene línea BASE/MANUAL para evitar acumulación o reparto sobre protegidos. Intento incierto congela body/key en memoria de pestaña y bloquea nueva venta/navegación, sin PII/costos persistidos; no promete recuperación tras cierre. Histórico agrupa snapshots solo cuando coincide con físicos/centavos/composición, costo NULL sigue desconocido y el ticket backend conserva físicos. Enabled interno confirmado, published nuevo retenido por UX hasta F3; habilitar no publica. [Evidencia, riesgos y rollout F2](f2-commercial-pricing-frontend-validation.md). No cambia resolver/backend/SQL ni ADR-014.
+
+### ADR-015 — F2.1, publicación independiente y revisión operativa (2026-12-06)
+
+La autorización funcional F2.1 supersede la guarda UX anterior que impedía published false→true hasta F3. Enabled/published son independientes, default false y cambios confirmados incluso al crear; publicar no habilita ni acredita visualización en VITRUNO. Recomendar campañas web apagadas hasta consumidor compatible, sin banner de fases ni bloqueo de Cajora. Revisión de precios explícita en diálogo antes del cobro conserva revalidación y frozen body/key; al cargar muestra total anterior no vigente o guiones, sin aceptación automática ni cero cobrable. Sin cambio backend/SQL/contrato. [Evidencia y gate operativo](f2-commercial-pricing-frontend-validation.md).
+
+## ADR-016 — POS único, cálculo local y economía v2 (2026-12-06)
+
+F2.2 supersede el opt-in y la prohibición de global/promo adicional de ADR-015 únicamente para Nueva Venta v2. Precarga privada de ambos tiers, cálculo instantáneo Decimal.js y validación final autoritativa; cambios de precio/origen/composición/tier/stock exigen revisión. Línea porcentual sobre efectivo, global sobre neto de línea BASE/MANUAL; BUNDLE/PROMOTION excluidos del global. Subtotal v2 suma gross redondeado por físico; `/sales`, Orders y v1 conservan fórmula/fingerprints. Sin nueva persistencia ni SQL; demanda física y snapshots F1 siguen siendo la economía única.
+
+Combos nuevos exigen cliente activo, con regla backend v1/v2 después del replay histórico. AUTO_WHOLESALE se evalúa con demanda propuesta, sin exigir tier persistente anterior. Lecturas privadas bajo sales.create y bundles.view para combos, sin elevar grants ni exponer costos. Cache local no autoriza cobro; UUID/body se congelan después de validación aceptada y sobreviven inciertos solo en memoria de pestaña. [Contrato](../server/docs/commercial-pricing.md#f22--pos-unificado-versionado) · [evidencia y límites](f2-commercial-pricing-frontend-validation.md#f22--pos-unificado-y-qa-real-2026-12-06).
+
+## ADR-017 — F2.3, reducir viajes sin delegar la autoridad económica (2026-12-06)
+
+Se conservan procedimientos de detalles secuenciales, locks económicos, validación mayorista final, huellas y replay anterior a reglas nuevas. Solo snapshots derivados se insertan en lotes acotados usando idSaleDetail devuelto por cada CALL; nunca IDs contiguos supuestos. Contexto ya validado se reutiliza dentro de la misma transacción y la respuesta usa una conexión adquirida después del commit.
+
+Notificaciones permanecen esperadas: lote único por demanda física, productos/stock ordenados bajo locks, destinatarios una vez y dedupe existente. Rollback propio y un retry por deadlock/lock-timeout; fallo posterior al commit no invalida la venta. Sin outbox no hay recuperación durable garantizada ante caída entre commit y aviso: se documenta, no se sustituye por una cola en memoria. Los antiguos callers de un producto delegan al mismo helper bloqueado.
+
+Caché/borrador solo mejoran interacción: el commit mantiene autoridad sobre caja, precios, permisos y stock. El contexto de depósito administrativo es UI y lectura, no parte de la definición global. Lectura administrativa separada del permiso sales.create, sin elevar grants. Métricas locales y llamadas driver no certifican hosting ni SQL interno de procedures. [Evidencias y límites](f2-3-commercial-performance-validation.md).
+
+## ADR-018 — Confirmación directa con expectativa del operador (2026-12-07)
+
+F2.4 agrega contrato de commit v3 sin modificar economía ni huellas v1/v2. La proyección cliente incluye el reparto físico determinista en centavos y una allowlist versionada comparable; no es firma servidor. Autoridad única en prepare/Sales bajo la transacción de escritura. Comparar reglas/revisiones/composición/asignación/stock además del total detecta cambios compensados. Equivalencia cliente/servidor cubierta con ambos tiers/modos de combo, incompatibilidades, pesables, promoción/manual y descuentos.
+
+Revisión local explícita antecede a un único POST normal. Error confirmado revierte claim/economía y permite quote excepcional y nueva clave/aceptación; incertidumbre congela el intento exacto, sin quote/fallback legacy. No se crea otro motor backend ni persistencia nueva. Lotes de detalles/outbox se difieren: el perfil local habitual1/3líneas no acredita dominancia; faltan etapas/RTT del hosting para justificar SQL o infraestructura nuevos. Notificaciones mantienen await/garantías y limitación durable de ADR-017. [Contrato](contracts.md#f24--confirmación-directa-aditiva-y-búsqueda-pos) · [Evidencia](f2-4-commercial-performance-validation.md).

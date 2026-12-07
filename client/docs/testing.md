@@ -48,3 +48,23 @@ Build y ESLint de los dos componentes aprobados; lint global no ejecutado. QA ad
 ## Convención temporal UTC (2026-12-06)
 
 UTC: `node --test scripts/business-date.test.mjs`; matriz de proceso y QA navegador UTC/Tucumán/Tokyo con fixtures. Límites de API/DB/impresión y pruebas reales pendientes en [validación UTC](../../docs/utc-normalization-validation.md).
+
+## F2 comercial provisional
+
+`npm run test:commercial-pricing` agrega pruebas persistentes node:test con TypeScript/React SSR existentes y Axios stub, sin DB/red. Helpers de payload/dinero/fechas, permisos de costo, capacidad local y componentes reales de ventana/preview. QA browser solo con fixtures; no prueba F1 real. [Comandos/resultados/bloqueo](../../docs/f2-commercial-pricing-frontend-validation.md).
+
+## F2 — Validación del cierre funcional
+
+Suite comercial ampliada: 100 pruebas persistentes; todas las suites `scripts/*.test.mjs`: 515/515 PASS. Build/lint acotado aprobados; lint global conserva 8 errores/2 advertencias ajenos. QA Chrome con páginas reales y Axios simulado: 18 escenarios a 320/390/768/1366 px, incluyendo checkout/replay incierto, cotización tardía, pagos/envío, histórico/medio print, legacy F9, tenant y activación interna. Smoke HTTP/MySQL nuevo expresamente autorizado: 3/3 en DB test loopback, helpers client/aplicación real, preflight y cleanup cero residuos. No es navegador conectado a API ni certificación productiva. [Comandos, artefactos y límites](../../docs/f2-commercial-pricing-frontend-validation.md).
+
+## F2.1 — UX comercial
+
+112 pruebas comerciales y527 frontend aprobadas; se preservan las100 comerciales F2 y agregan12 de flags independientes/confirmación/read-only, miniatura, diferencias de quote y ruta/términos. Build/lint acotado PASS; lint global mantiene8 errores/2 avisos ajenos. QA navegador mock19 escenarios a320/390/768/1366, incluidos diálogos/foco, fotos fixture/fallback, revisión/recotización, replay incierto, publicación y recovery por permiso. Sin nueva DB/HTTP real ni repetición de gates; UI+API autenticada sigue pendiente para master. [Detalle y artefactos](../../docs/f2-commercial-pricing-frontend-validation.md).
+
+## Validación comercial F2.3
+
+[Evidencia F2.3](../../docs/f2-3-commercial-performance-validation.md) distingue DB-free, gate HTTP/MySQL autenticado, navegador real y latencia simulada. Perfil opcional F23_PROFILE=true amplía el gate existente; F22_QA_ROOT y F23_PROFILE_LABEL definen salida. F22_BROWSER_QA=true mantiene el nombre del runner compartido, no significa evidencia histórica reutilizada. Ejecutar integración solo con autorización nueva y preflight loopback/test; nunca npm test backend por defecto. La evidencia incluye comparación comparable64 operaciones antes/después y8 adicionales solo después, más límites de muestra/hosting.
+
+## Validación enfocada F2.4
+
+[Evidencia F2.4](../../docs/f2-4-commercial-performance-validation.md): suite DB-free comercial, equivalencia cliente/servidor y gate existente extendido. F24_FOCUSED=true limita perfil a1/3líneas y usa rama de navegador F2.4, sin repetir todas las capturas/matriz histórica. F23_PROFILE/F23_PROFILE_LABEL y F22_BROWSER_QA/F22_QA_ROOT conservan nombres del harness compartido. Integración solo con autorización nueva, preflight loopback/test y fixtures UUID; no ejecutar contra conexión remota activa ni aplicar SQL. Comparativa distingue preparación del fixture de peticiones del cobro medido.

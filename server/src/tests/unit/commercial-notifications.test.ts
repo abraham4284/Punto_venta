@@ -1,0 +1,13 @@
+import {beforeEach,it,expect,vi} from "vitest";
+const mocks=vi.hoisted(()=>({query:vi.fn(),beginTransaction:vi.fn(),commit:vi.fn(),rollback:vi.fn(),release:vi.fn(),getConnection:vi.fn()}));
+vi.mock('@/db/db.js',()=>({pool:{getConnection:mocks.getConnection}}));
+import {evaluateStockNotificationsBatch,safeEvaluateStockNotificationsBatch} from '@/modules/notifications/services/notifications.service.js';
+beforeEach(()=>{vi.clearAllMocks();mocks.getConnection.mockResolvedValue(mocks);mocks.query.mockImplementation(async(sql:string)=>{
+ if(sql.startsWith('SELECT idProduct,name'))return [[{idProduct:1,name:'Test',stock_min:3},{idProduct:2,name:'Second',stock_min:3}]];
+ if(sql.startsWith('SELECT idDeposit'))return [[{idDeposit:4,name:'Test deposit'}]];
+ if(sql.startsWith('SELECT idProduct,quantity'))return [[{idProduct:1,quantity:2},{idProduct:2,quantity:0}]];
+ if(sql.includes('FROM business_users'))return [[{idUser:8}]];
+ return [[]];});});
+it('one locked batch resolves opposite states and reuses recipients for all alerts',async()=>{await evaluateStockNotificationsBatch({idBusiness:7,idDeposit:4,idProducts:[2,1,1]});expect(mocks.query.mock.calls[0][1]).toEqual([7,[1,2]]);expect(mocks.query.mock.calls.filter(c=>c[0].includes('FROM business_users'))).toHaveLength(1);const calls=mocks.query.mock.calls.filter(c=>c[0].startsWith('CALL sp_notifications_create'));expect(calls).toHaveLength(2);expect(calls.map(c=>c[1][2])).toEqual(['STOCK_CRITICAL','STOCK_OUT']);expect(mocks.commit).toHaveBeenCalledOnce();expect(mocks.release).toHaveBeenCalledOnce();});
+it('normal batch has constant reads and no recipient lookup or create',async()=>{mocks.query.mockImplementation(async(sql:string)=>sql.startsWith('SELECT idProduct,name')?[[{idProduct:1,name:'Test',stock_min:3}]]:sql.startsWith('SELECT idDeposit')?[[{idDeposit:4,name:'Test'}]]:sql.startsWith('SELECT idProduct,quantity')?[[{idProduct:1,quantity:10}]]:[[]]);await evaluateStockNotificationsBatch({idBusiness:7,idDeposit:4,idProducts:[1]});expect(mocks.query).toHaveBeenCalledTimes(4);expect(mocks.query.mock.calls[3][1][0]).toBe(7);expect(mocks.commit).toHaveBeenCalledOnce();});
+it('safe postcommit failure rolls back notification batch, releases and logs no SQL/parameters',async()=>{mocks.query.mockRejectedValue(new Error('SQL SECRET recipient'));const log=vi.spyOn(console,'error').mockImplementation(()=>{});try{await expect(safeEvaluateStockNotificationsBatch({idBusiness:7,idDeposit:4,idProducts:[1]})).resolves.toBeUndefined();expect(mocks.rollback).toHaveBeenCalledOnce();expect(mocks.release).toHaveBeenCalledOnce();expect(JSON.stringify(log.mock.calls)).not.toMatch(/SQL SECRET|recipient|idBusiness/);}finally{log.mockRestore();}});

@@ -191,6 +191,14 @@ const navigationSections: NavigationSection[] = [
         ],
       },
       {
+        title: "Combos y promociones",
+        icon: PackagePlus,
+        children: [
+          { title: "Combos", url: "/admin/bundles", permission: "bundles.view" },
+          { title: "Promociones", url: "/admin/product-promotions", permission: "product_promotions.view" },
+        ],
+      },
+      {
         title: "Contactos",
         icon: Users,
         children: [

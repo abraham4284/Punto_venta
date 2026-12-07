@@ -1,7 +1,25 @@
 # Roadmap operativo
 
+- [x] F2.4 — buscador local-first con resultados por consulta/contexto y confirmación directa versionada. 575 frontend/551 backend DB-free, builds/lint acotado y gate HTTP/MySQL+navegador38/38 aprobados en loopback/test autorizado. Un POST normal, sin quote/current previo; sin SQL adicional. [Evidencia](f2-4-commercial-performance-validation.md).
+- [ ] F2.4 promoción — revisión operativa QA y muestra representativa Railway/Hostinger (objetivo habitual/p95 ≤5s); desplegar backend compatible antes del frontend. No certificación productiva. Preview original Perfumería/Laly sin status/code confirmado; campañas públicas/F3 fuera de alcance.
+
+- [x] F2.3 rendimiento y UX comercial — snapshots por lotes, notificaciones agrupadas, contexto/lectura de respuesta reutilizados, trazas seguras, combos con caché y carrito persistente, depósito previo en administración. Frontend542/backend541 DB-free, builds/lint acotado, gate real32/32 y repetición navegador31 PASS/1 perfil omitido aprobados. Sin SQL/deploy/Git de escritura. [Evidencia y comparación](f2-3-commercial-performance-validation.md).
+- [ ] F2.3 promoción — revisión operativa QA y medición representativa Railway/Hostinger (objetivo orientativo habitual <3s/p95 <5s), decisión del operador y despliegue coordinado backend/frontend. Local no certifica producción; preview original Perfumería/Laly sigue sin status/code. Sin SQL que sincronizar.
+
+- [x] Comprobante de combos — imagen del snapshot histórico conservada en la agrupación y utilizada en A4; fallback sin foto, sin sustituirla por la de componentes. 133 pruebas de impresión/comercial, lint acotado y build aprobados. [Evidencia](f2-commercial-pricing-frontend-validation.md#corrección--imagen-del-combo-en-comprobante-2026-12-06).
+
+- [x] F2.2 Nueva Venta unificada — precarga privada ambos tiers, cálculo local Decimal.js, descuentos v2, combos con cliente y validación final/retry congelado. Frontend537/backend536 DB-free, builds/lint acotado y gate HTTP/MySQL+navegador27/27 aprobados en test autorizado; sin SQL/deploy/Git de escritura. [Evidencia y métricas](f2-commercial-pricing-frontend-validation.md#f22--pos-unificado-y-qa-real-2026-12-06).
+- [ ] F2.2 operación — reproducir preview original Combo Perfumería/Laly con status/code; revisión QA/volumen real, promoción coordinada backend/frontend y aceptación operativa antes de master. Campañas públicas F3 separadas.
+
+- [x] F2.1 UX comercial — flags independientes con confirmación, sin banner de fase; miniaturas/selección visual, carrito compacto y revisión previa al cobro; recuperación hacia /admin/sales/history según permiso. 527 pruebas frontend/112 comerciales, QA mock 19 escenarios, build y lint acotado aprobados. READY FOR QA condicionado a gate operativo navegador+API antes de master; sin nueva DB/SQL/rollout. [Evidencias](f2-commercial-pricing-frontend-validation.md).
+
+- [x] F2 comercial — cierre funcional implementado y READY FOR QA: POS opt-in/quote/commit idempotente, histórico/costos/impresión, contexto de devolución y activación interna separada de publicación web. 515 pruebas frontend, QA mock 18 escenarios y smoke HTTP/MySQL autorizado 3/3 aprobados. Sin rollout; revisión final UI+API en QA pendiente antes de master. [Evidencias](f2-commercial-pricing-frontend-validation.md).
+- [ ] Deuda no bloqueante: evaluar estandarización SQL del módulo Commercial (duplicación, planes/índices/locks/permisos/round-trips), preservando resolver Decimal y Sales. No convertir queries a procedures ni crear migración en F2.
+
+
 - [x] F1 comercial backend — combos/promociones, resolver Decimal, quote/commit opt-in, costo histórico de nuevas ventas y contratos públicos aditivos implementados; pruebas aisladas/build/baseline y documentación. [Evidencia F1 comercial](f1-commercial-pricing-backend-validation.md).
-- [ ] F1 comercial — aplicar 010 + sales.sql y desplegar en QA autorizado, ejecutar gate HTTP/MySQL/EXPLAIN y smoke con frontend legacy; sin activación de campañas antes de F2/F3 compatibles. SQL/rollout nuevos pendientes, real gate PREPARED / NOT RUN. No recomendar master todavía.
+- [x] F1 comercial — DEPLOYED / DB SYNCHRONIZED en Local/Test-QA/Producción según operador al iniciar F2 (010 + sales.sql). No implica gate real aprobado.
+- [x] F1 comercial — gate HTTP/MySQL/EXPLAIN: 21/21 PASS, MySQL 8.0.33 en loopback/test autorizado; preflight y cleanup con cero residuos verificados. Smoke legacy autenticado incluido en el gate; no certifica otros gates/smokes históricos.
 
 
 - [x] Normalización UTC integral — código, auditoría, regresiones DB-free, builds/lint y QA navegador multi-zona implementados. Sin cambios de históricos, SQL ejecutado ni despliegue. [Evidencia y matriz](utc-normalization-validation.md).

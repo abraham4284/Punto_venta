@@ -3,6 +3,7 @@ export type Tier = "RETAIL" | "WHOLESALE";
 export interface Product {
     idProduct: number;
     name: string;
+    barcode?: string | null;
     slug: string;
     imageUrl: string | null;
     retail: number;
@@ -70,6 +71,7 @@ export interface Resolution {
     discountTotal: number;
     total: number;
     warnings: string[];
+    breakdown?: {intentIndex:number;kind:"PRODUCT"|"BUNDLE";id:number;quantity:number;unitPrice:number;baseUnitPrice:number;origin:string;promotionSavings:number;lineDiscountAmount:number;globalDiscountAmount:number;total:number}[];
     demand: {
         idProduct: number;
         quantity: number;

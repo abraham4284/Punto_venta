@@ -1,4 +1,5 @@
-import Decimal from "decimal.js";
+import DecimalJs from "decimal.js";
+const Decimal=DecimalJs.clone({precision:60,rounding:DecimalJs.ROUND_HALF_UP});
 import type { BusinessResponse } from "../../businesses/types";
 import type { Customer } from "../../customers/types/customers.types";
 import type { CartItem, SaleDetailInput, SalePricingType } from "../types";

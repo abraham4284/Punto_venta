@@ -7,6 +7,7 @@ interface UseSalesHotkeysProps {
   isCartEmpty: boolean;
   isLoading: boolean;
   isBlocked?: boolean;
+  blockedMessage?:string;
 }
 
 export const useSalesHotkeys = ({
@@ -14,7 +15,7 @@ export const useSalesHotkeys = ({
   onFinalizeSale,
   isCartEmpty,
   isLoading,
-  isBlocked = false,
+  isBlocked = false,blockedMessage,
 }: UseSalesHotkeysProps) => {
   useEffect(() => {
     const handleKeyDown = (event: KeyboardEvent) => {
@@ -23,7 +24,7 @@ export const useSalesHotkeys = ({
         event.stopImmediatePropagation();
 
         if (isBlocked) {
-          toast("La venta ya fue registrada. Inicia una nueva venta para continuar.", {
+          toast(blockedMessage??"La venta ya fue registrada. Inicia una nueva venta para continuar.", {
             id: "sale-completed-warning",
           });
           return;
@@ -44,7 +45,7 @@ export const useSalesHotkeys = ({
         }
 
         if (isBlocked) {
-          toast("La venta ya fue registrada. Inicia una nueva venta para continuar.", {
+          toast(blockedMessage??"La venta ya fue registrada. Inicia una nueva venta para continuar.", {
             id: "sale-completed-warning",
           });
           return;
@@ -61,5 +62,5 @@ export const useSalesHotkeys = ({
     return () => {
       window.removeEventListener("keydown", handleKeyDown, true);
     };
-  }, [isBlocked, isCartEmpty, isLoading, onFinalizeSale, onOpenSearch]);
+  }, [blockedMessage,isBlocked, isCartEmpty, isLoading, onFinalizeSale, onOpenSearch]);
 };

@@ -3,7 +3,7 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import type { RefObject } from "react";
+import type { ReactNode,RefObject } from "react";
 import { Badge } from "@/components/ui/badge";
 import { formatSaleMoney } from "../../helpers/createSale.helpers";
 import { salePricingLabel, type getWholesalePricing, type WholesalePolicy } from "../../helpers/wholesale-pricing.helpers";
@@ -11,6 +11,7 @@ import type { Customer } from "../../../customers/types/customers.types";
 import type { SalePricingType } from "../../types";
 
 type Props = {
+  additionalAction?:ReactNode;
   barcode: string;
   pricingType: SalePricingType;
   pricing: ReturnType<typeof getWholesalePricing>;
@@ -25,7 +26,7 @@ type Props = {
 };
 
 export const ProductEntrySection = ({
-  barcode,
+  barcode,additionalAction,
   pricingType,
   pricing,
   business,
@@ -48,7 +49,7 @@ export const ProductEntrySection = ({
             </p>
           </div>
 
-          <Button
+          <div className="flex flex-wrap gap-2">{additionalAction}<Button
             type="button"
             disabled={disabled}
             onClick={onOpenProductSearch}
@@ -56,7 +57,7 @@ export const ProductEntrySection = ({
           >
             <Plus className="mr-2 h-4 w-4" />
             Buscar productos
-          </Button>
+          </Button></div>
         </div>
 
         <div className="grid min-w-0 gap-3 md:grid-cols-[minmax(0,1fr)_180px_auto] md:items-end">

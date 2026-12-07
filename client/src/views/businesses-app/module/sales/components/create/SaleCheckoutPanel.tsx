@@ -18,6 +18,7 @@ type PaymentTotals = {
 };
 
 type Props = {
+  commercial?:{status:string;pending:boolean;previousTotal:number|null;deliveryFee:number;accepted:boolean;onRefresh:()=>void};
   totals: SaleTotals;
   paymentTotals: PaymentTotals;
   observation: string;
@@ -32,7 +33,7 @@ type Props = {
 };
 
 export const SaleCheckoutPanel = ({
-  totals,
+  totals,commercial,
   paymentTotals,
   observation,
   error,
@@ -44,6 +45,7 @@ export const SaleCheckoutPanel = ({
   onSubmit,
   onReset,
 }: Props) => {
+  const displayMoney=(value:number)=>commercial?.pending?"—":formatSaleMoney(value);
   return (
     <aside className="space-y-4 lg:sticky lg:top-6">
       <Card className="border-primary/20 shadow-sm">
@@ -53,7 +55,7 @@ export const SaleCheckoutPanel = ({
               <ReceiptText className="h-5 w-5" />
             </div>
             <div>
-              <h2 className="font-semibold">Checkout</h2>
+              <h2 className="font-semibold">{commercial?"Resumen de venta":"Checkout"}</h2>
               <p className="text-sm text-muted-foreground">
                 Revisión final antes de registrar.
               </p>
@@ -63,33 +65,35 @@ export const SaleCheckoutPanel = ({
           <div className="space-y-3 rounded-xl bg-muted/30 p-4">
             <div className="flex justify-between gap-3 text-sm">
               <span className="text-muted-foreground">Subtotal</span>
-              <span className="font-medium">{formatSaleMoney(totals.subtotal)}</span>
+              <span className="font-medium">{displayMoney(totals.subtotal)}</span>
             </div>
             <div className="flex justify-between gap-3 text-sm">
               <span className="text-muted-foreground">Descuentos</span>
               <span className="font-medium">
-                {formatSaleMoney(totals.discountTotal)}
+                {displayMoney(totals.discountTotal)}
               </span>
             </div>
+            {commercial&&commercial.deliveryFee>0&&<div className="flex justify-between text-sm"><span>Envío (incluido)</span><span>{displayMoney(commercial.deliveryFee)}</span></div>}
             <div className="border-t pt-3">
-              <p className="text-sm text-muted-foreground">Total</p>
+              <p className="text-sm text-muted-foreground">{commercial?.pending&&commercial.previousTotal!=null?"Total anterior · no vigente":"Total"}</p>
               <p className="text-3xl font-bold tracking-tight">
-                {formatSaleMoney(totals.total)}
+                {commercial?.pending?(commercial.previousTotal==null?"Verificando…":formatSaleMoney(commercial.previousTotal)):formatSaleMoney(totals.total)}
               </p>
             </div>
           </div>
 
+          {commercial&&<div className="flex flex-wrap items-center justify-between gap-2 text-xs"><p role="status">{commercial.status}</p><Button type="button" size="sm" variant="ghost" disabled={saving||isSaleCompleted} onClick={commercial.onRefresh}>Actualizar precios</Button></div>}
           <div className="grid gap-2 rounded-lg border p-3 text-sm">
             <div className="flex justify-between gap-3">
               <span className="text-muted-foreground">Pago asignado</span>
               <span className="font-semibold">
-                {formatSaleMoney(paymentTotals.assigned)}
+                {displayMoney(paymentTotals.assigned)}
               </span>
             </div>
             <div className="flex justify-between gap-3">
               <span className="text-muted-foreground">Diferencia</span>
               <span className="font-semibold">
-                {formatSaleMoney(paymentTotals.pending)}
+                {displayMoney(paymentTotals.pending)}
               </span>
             </div>
           </div>
@@ -131,7 +135,7 @@ export const SaleCheckoutPanel = ({
                   Procesando venta...
                 </>
               ) : (
-                "Registrar venta"
+                commercial?(commercial.accepted?"Confirmar venta":"Revisar y confirmar"):"Registrar venta"
               )}
             </Button>
             <Button

@@ -1,3 +1,7 @@
+import {componentProducts} from "../services/component-products.service.js";
+import {userHasPermissionService} from "../../permissions/services/permissions.service.js";
+import {timingController} from "@/helpers/commercial-timing.helper.js";
+import {posCatalog,posReadSchema} from "../services/pos-catalog.service.js";
 import type { Request, Response } from "express";
 import { z } from "zod";
 import { getIdempotencyKeyFromRequest, isIdempotencyError } from "@/helpers/idempotency.helper.js";
@@ -55,14 +59,16 @@ export async function definitionController(req: Request, res: Response) {
     }
 }
 export async function quoteController(req: Request, res: Response) {
+    timingController();
     try {
-        return res.status(200).json({ status: true, data: await commercialQuote(req.user!.idBusiness, req.user!.idUser, quoteSchema.parse(req.body)) });
+        return res.status(200).json({ status: true, data: await commercialQuote(req.user!.idBusiness, req.user!.idUser, quoteSchema.parse(req.body),(queries,duration)=>res.setHeader("Server-Timing",`quote;dur=${duration.toFixed(2)};desc="${queries} data queries"`)) });
     }
     catch (error) {
         return errorResponse(error, res);
     }
 }
 export async function commitController(req: Request, res: Response) {
+    timingController();
     try {
         const data = await commitCommercial(req.user!.idBusiness, req.user!.idUser, getIdempotencyKeyFromRequest(req), commitSchema.parse(req.body));
         return res.status(data.idempotentReplay ? 200 : 201).json({ status: true, data });
@@ -90,4 +96,11 @@ export async function publicBundlesController(req: Request, res: Response) {
     catch (error) {
         return errorResponse(error, res);
     }
+}
+
+export async function posCatalogController(req:Request,res:Response){try{const result=await posCatalog(req.user!.idBusiness,req.path.endsWith('/bundles')?'bundles':'products',posReadSchema.parse(req.query));res.setHeader('Cache-Control','no-store');res.setHeader('Server-Timing',`pos;dur=${result.metrics.durationMs.toFixed(2)};desc="${result.metrics.queries} queries"`);return res.json({status:true,data:result.data});}catch(error){return errorResponse(error,res);}}
+
+export async function componentProductsController(req:Request,res:Response){
+ timingController();
+ try{const f=posReadSchema.parse(req.query),canCost=req.user!.role==='OWNER'||await userHasPermissionService(req.user!.idBusiness,req.user!.idUser,'commercial.costs.view');res.setHeader('Cache-Control','no-store');return res.json({status:true,data:await componentProducts(req.user!.idBusiness,f,canCost)});}catch(error){return errorResponse(error,res);}
 }

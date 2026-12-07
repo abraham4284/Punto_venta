@@ -15,7 +15,8 @@
     "test:business-date": "node --test scripts/business-date.test.mjs",
     "build": "tsc -b && vite build",
     "lint": "eslint .",
-    "preview": "vite preview"
+    "preview": "vite preview",
+    "test:commercial-pricing": "node --test scripts/commercial-pricing.test.mjs"
   },
   "dependencies": {
     "@base-ui/react": "^1.5.0",
