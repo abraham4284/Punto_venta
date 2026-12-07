@@ -1,3 +1,4 @@
+import {posCatalog,posReadSchema} from "../services/pos-catalog.service.js";
 import type { Request, Response } from "express";
 import { z } from "zod";
 import { getIdempotencyKeyFromRequest, isIdempotencyError } from "@/helpers/idempotency.helper.js";
@@ -56,7 +57,7 @@ export async function definitionController(req: Request, res: Response) {
 }
 export async function quoteController(req: Request, res: Response) {
     try {
-        return res.status(200).json({ status: true, data: await commercialQuote(req.user!.idBusiness, req.user!.idUser, quoteSchema.parse(req.body)) });
+        return res.status(200).json({ status: true, data: await commercialQuote(req.user!.idBusiness, req.user!.idUser, quoteSchema.parse(req.body),(queries,duration)=>res.setHeader("Server-Timing",`quote;dur=${duration.toFixed(2)};desc="${queries} data queries"`)) });
     }
     catch (error) {
         return errorResponse(error, res);
@@ -91,3 +92,5 @@ export async function publicBundlesController(req: Request, res: Response) {
         return errorResponse(error, res);
     }
 }
+
+export async function posCatalogController(req:Request,res:Response){try{const result=await posCatalog(req.user!.idBusiness,req.path.endsWith('/bundles')?'bundles':'products',posReadSchema.parse(req.query));res.setHeader('Cache-Control','no-store');res.setHeader('Server-Timing',`pos;dur=${result.metrics.durationMs.toFixed(2)};desc="${result.metrics.queries} queries"`);return res.json({status:true,data:result.data});}catch(error){return errorResponse(error,res);}}

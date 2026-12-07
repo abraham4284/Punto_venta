@@ -1,28 +1,19 @@
-import { useEffect, useRef } from "react";
+import {useEffect,useState} from "react";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { useCommercialDefinitions } from "../../../commercial/hooks/useCommercialDefinitions";
-import { windowState } from "../../../commercial/helpers/commercial.helpers";
 import { CommercialThumbnail } from "../../../commercial/components/CommercialThumbnail";
 import { formatCurrency } from "@/helpers/formatCurrency";
 import type { useSales } from "../../hooks/useSales";
-export const CommercialBundleDialog = ({ sales, onClose }: {
-    sales: ReturnType<typeof useSales>;
-    onClose: () => void;
-}) => {
-    const list = useCommercialDefinitions("bundles"), picked = useRef(false), refresh = list.refresh;
-    const disabled = sales.saving || sales.unresolved || sales.loadingProducts;
-    useEffect(() => { const next = list.items.flatMap(d => [d.startsAt, d.endsAt]).filter((s): s is string => !!s).map(Date.parse).filter(n => n > Date.now()).sort((a, b) => a - b)[0]; if (!next)
-        return; const timer = setTimeout(refresh, Math.min(2147483647, Math.max(1, next - Date.now() + 20))); return () => clearTimeout(timer); }, [list.items, refresh]);
-    useEffect(() => { const focus = () => refresh(); window.addEventListener("focus", focus); return () => window.removeEventListener("focus", focus); }, [refresh]);
-    const available = list.items.filter(d => "idBundle" in d && windowState(d) === "ACTIVE");
-    return <Dialog open onOpenChange={open => { if (!open)
-        onClose(); }}><DialogContent finalFocus={() => document.getElementById("add-commercial-bundle")} className="flex max-h-[92vh] flex-col overflow-hidden sm:max-w-2xl"><DialogHeader><DialogTitle>Agregar combo</DialogTitle><DialogDescription>Elegí un combo para esta venta. El precio y stock se verifican al agregarlo.</DialogDescription></DialogHeader>
- <Label htmlFor="pos-bundle-search">Nombre del combo</Label><Input autoFocus id="pos-bundle-search" value={list.search} maxLength={150} onChange={e => list.setSearch(e.target.value)} placeholder="Buscar combo…"/>
- <div className="grid min-h-0 gap-3 overflow-y-auto">{list.loading ? <p role="status">Buscando combos…</p> : list.error ? <div role="alert"><p>{list.error}</p><Button onClick={refresh}>Reintentar búsqueda</Button></div> : <>{!available.length && <p>No hay combos disponibles en esta página.</p>}{available.map(d => "idBundle" in d ? <Button type="button" key={d.idBundle} variant="outline" disabled={disabled} className="h-auto min-w-0 justify-start gap-3 p-3 whitespace-normal text-left" onClick={() => { if (picked.current)
-        return; picked.current = true; sales.addBundle(d); onClose(); }}><CommercialThumbnail imageUrl={d.imageUrl} name={d.name}/><span className="grid min-w-0 flex-1 gap-1"><strong className="break-words">{d.name}</strong><small>{d.components.length} componentes · {d.components.reduce((n, c) => n + c.quantity, 0)} unidades por combo</small><small>{d.mode === "FIXED_PRICE" && d.fixedPrice != null ? `Precio orientativo ${formatCurrency(d.fixedPrice)}` : "Precio vigente: se verifica al agregar"}</small><span className="text-xs font-medium">Agregar a la venta</span></span></Button> : null)}</>}</div>
- <p className="text-xs text-muted-foreground">Se muestran los combos vigentes de esta página. Podés seguir buscando en otras páginas.</p><nav className="flex flex-wrap items-center justify-between gap-2" aria-label="Páginas de combos"><Button variant="outline" disabled={list.page <= 1 || list.loading} onClick={() => list.setPage(n => n - 1)}>Anterior</Button><span className="text-sm">Página {list.page} de {list.pages || 1}</span><Button variant="outline" disabled={list.page >= list.pages || list.loading} onClick={() => list.setPage(n => n + 1)}>Siguiente</Button></nav>
+export const CommercialBundleDialog=({sales,onClose}:{sales:ReturnType<typeof useSales>;onClose:()=>void})=>{
+ const [search,setSearch]=useState(""),[loading,setLoading]=useState(false),[page,setPage]=useState(1);
+ const query=sales.catalog.searchBundles;
+ useEffect(()=>{const timer=setTimeout(()=>{setLoading(true);void query(search,page).finally(()=>setLoading(false));},180);return()=>clearTimeout(timer);},[search,page,query]);
+ const data=sales.catalog.bundlePage;
+ return <Dialog open onOpenChange={open=>{if(!open)onClose();}}><DialogContent finalFocus={()=>document.getElementById("add-commercial-bundle")} className="flex max-h-[92vh] flex-col overflow-hidden sm:max-w-2xl"><DialogHeader><DialogTitle>Agregar combo</DialogTitle><DialogDescription>Precios vigentes precargados para la compra propuesta. Stock compartido con productos sueltos.</DialogDescription></DialogHeader>
+ <Label htmlFor="pos-bundle-search">Nombre del combo</Label><Input autoFocus id="pos-bundle-search" value={search} maxLength={150} onChange={e=>{setSearch(e.target.value);setPage(1);}}/>
+ <div className="grid min-h-0 gap-3 overflow-y-auto">{loading?<p role="status">Buscando combos…</p>:sales.catalog.bundleError?<div role="alert">{sales.catalog.bundleError}<Button onClick={()=>void query(search,page)}>Reintentar</Button></div>:data?.items.map(b=>{const tier=sales.bundleTier(b),price=b.prices[tier==='RETAIL'?'retail':'wholesale'];return <article key={b.idBundle} className="grid gap-2 rounded-lg border p-3"><div className="flex gap-3"><CommercialThumbnail imageUrl={b.imageUrl} name={b.name}/><div><strong>{b.name}</strong><p className="text-sm">{price.effectivePrice==null?"No disponible para esta condición":formatCurrency(price.effectivePrice)} · {tier==='RETAIL'?'Minorista':'Mayorista'}</p><p className="text-xs">Disponibles: {b.capacity} conjuntos</p></div></div><details className="text-sm"><summary>Ver componentes</summary><ul>{b.components.map(c=><li key={c.idProduct}>{c.product?.name??"Componente no disponible"} × {c.quantity}</li>)}</ul></details><Button type="button" variant="outline" disabled={!sales.header.idCustomer||!price.eligible||b.capacity<1||sales.saving||sales.unresolved} onClick={()=>{if(sales.addBundle(b))onClose();}}>Agregar a la venta</Button></article>;})}</div>
+ <nav className="flex justify-between gap-2" aria-label="Páginas de combos"><Button variant="outline" disabled={page<=1||loading} onClick={()=>setPage(p=>p-1)}>Anterior</Button><span>Página {page} de {data?.pagination.totalPages??1}</span><Button variant="outline" disabled={page>=(data?.pagination.totalPages??1)||loading} onClick={()=>setPage(p=>p+1)}>Siguiente</Button></nav>
  </DialogContent></Dialog>;
 };

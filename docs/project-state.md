@@ -1,5 +1,13 @@
 # Estado vigente de Cajora
 
+Corrección posterior F2.2 (2026-12-06): el comprobante A4 ya toma la foto del snapshot del combo; antes se forzaba null y la agrupación descartaba imageUrl. Productos individuales conservan su foto; combos históricos sin foto mantienen fallback. Frontend únicamente, sin consultas nuevas ni cambios en importes/DB. [Verificación y límites](f2-commercial-pricing-frontend-validation.md#corrección--imagen-del-combo-en-comprobante-2026-12-06).
+
+## F2.2 Nueva Venta unificada — 2026-12-06
+
+Sobre dev/6cd7877 inicialmente limpio, POS único comercial v2: precarga privada de productos/combos, ambos tiers y promociones internas, Decimal.js instantáneo sin quote por edición, global neto BASE/MANUAL y línea sobre oferta; combos con cliente y primera compra calificadora. Revisión de cambios final, costo/pagos/stock y retry exacto con navegación protegida. `/sales`, Orders, v1/fingerprints e históricos conservados; subtotal detalle/A4 desde cabecera persistida. Sin schema/procedures/migraciones, catálogo externo, campañas reales, commit/push ni deploy.
+
+537 tests frontend,536 backend DB-free, builds/lint acotado y gate real27/27 con navegador/API/MySQL8.0.33 loopback/test aprobados; cleanup UUID y FKs activas. Baseline hook anterior20HTTP vs POS0 en20ediciones/2s de latencia; alta local hasta100productos, combo mixto, cambio maestro, pérdida de respuesta y replay sin duplicación. READY FOR QA; no certificación productiva. Pendiente contraste del preview original Perfumería/Laly (sin code/status), QA de volumen/operación y despliegue coordinado. [Evidencias, límites y rollout](f2-commercial-pricing-frontend-validation.md#f22--pos-unificado-y-qa-real-2026-12-06). Los apartados siguientes conservan la historia F2/F2.1.
+
 ## F2.1 UX comercial — 2026-12-06
 
 Sobre dev/acee6cf limpio se independizó habilitación/publicación con confirmación en ambos sentidos y defaults false, retirando la guarda anterior por F3. Miniaturas privadas, selector de combos en diálogo, carrito compacto y revisión explícita del quote antes del cobro; recuperación corregida a sales/history por permiso. 527/527 tests (112 comerciales), QA mock 19 escenarios, build/lint acotado aprobados; lint global conserva deuda ajena. READY FOR QA condicionado a navegador conectado a API aislada antes de master; no DB/gate/smoke nuevos, SQL, runtime backend, catálogo, Git de escritura ni deploy. F1 gate21 y F2 smoke3 son evidencias históricas. Publicación real recomendada apagada hasta consumidor compatible, sin impedir uso independiente de Cajora. [Evidencia F2.1 y límites](f2-commercial-pricing-frontend-validation.md).

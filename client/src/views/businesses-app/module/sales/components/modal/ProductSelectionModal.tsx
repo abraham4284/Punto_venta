@@ -7,16 +7,18 @@ import type {
   PriceType,
   ProductUnitType,
   ProductSelection,
-  ProductWithStockResponse,
+  SaleSelectableProduct,
 } from "../../types";
 import { PRODUCT_UNIT_TYPE_OPTIONS } from "../../types";
 
 type Props = {
   isOpen: boolean;
-  products: ProductWithStockResponse[];
+  products: SaleSelectableProduct[];
   priceType: PriceType;
   requireWholesalePrice?: boolean;
   loading: boolean;
+  onSearch?: (search:string,page?:number)=>unknown;
+  searchPage?: {page:number;totalPages:number};
   onClose: () => void;
   onConfirm: (items: ProductSelection[]) => void;
 };
@@ -32,7 +34,7 @@ const formatMoney = (value: number): string => {
   }).format(value);
 };
 
-const cannotUseWholesale = (product: ProductWithStockResponse, required: boolean): boolean =>
+const cannotUseWholesale = (product: SaleSelectableProduct, required: boolean): boolean =>
   required && (product.priceWholesale == null || !Number.isFinite(product.priceWholesale) || product.priceWholesale <= 0);
 
 const getUnitOption = (unitType: ProductUnitType) => {
@@ -47,7 +49,7 @@ const getQuantityStep = (unitType: ProductUnitType): number => {
 
 const normalizeQuantity = (
   value: number,
-  product: ProductWithStockResponse,
+  product: SaleSelectableProduct,
 ): number => {
   if (!Number.isFinite(value)) return 0;
 
@@ -60,7 +62,7 @@ const normalizeQuantity = (
   return Number(boundedQuantity.toFixed(2));
 };
 
-const getDefaultQuantity = (product: ProductWithStockResponse): number => {
+const getDefaultQuantity = (product: SaleSelectableProduct): number => {
   if (product.stockQuantity <= 0) return 0;
 
   return product.unitType === "UNIT" ? 1 : Math.min(1, product.stockQuantity);
@@ -72,12 +74,14 @@ export const ProductSelectionModal = ({
   priceType,
   requireWholesalePrice = false,
   loading,
+  onSearch,searchPage,
   onClose,
   onConfirm,
 }: Props) => {
   const inputRef = useRef<HTMLInputElement | null>(null);
   const [search, setSearch] = useState("");
   const [debouncedSearch, setDebouncedSearch] = useState("");
+  const [pickedProducts,setPickedProducts]=useState<Record<number,SaleSelectableProduct>>({});
   const [quantities, setQuantities] = useState<Record<number, number>>({});
   const [selectedIndex, setSelectedIndex] = useState(0);
 
@@ -86,6 +90,7 @@ export const ProductSelectionModal = ({
 
     if (value.length < MIN_SEARCH_LENGTH) return [];
 
+    if(onSearch)return products;
     return products
       .filter((product) => {
         return (
@@ -94,7 +99,7 @@ export const ProductSelectionModal = ({
         );
       })
       .slice(0, MAX_VISIBLE_PRODUCTS);
-  }, [products, debouncedSearch]);
+  }, [products, debouncedSearch,onSearch]);
   const selectedProduct =
     filteredProducts[Math.min(selectedIndex, filteredProducts.length - 1)];
 
@@ -108,6 +113,8 @@ export const ProductSelectionModal = ({
     return () => window.clearTimeout(timeoutId);
   }, [search]);
 
+  useEffect(()=>{if(isOpen&&debouncedSearch.trim().length>=MIN_SEARCH_LENGTH)onSearch?.(debouncedSearch,1);},[isOpen,debouncedSearch,onSearch]);
+
   useEffect(() => {
     if (!isOpen) return;
 
@@ -118,8 +125,9 @@ export const ProductSelectionModal = ({
     return () => window.clearTimeout(timeoutId);
   }, [isOpen]);
 
-  const updateQuantity = (product: ProductWithStockResponse, value: number) => {
+  const updateQuantity = (product: SaleSelectableProduct, value: number) => {
     const nextQuantity = normalizeQuantity(value, product);
+    setPickedProducts(old=>({...old,[product.idProduct]:product}));
 
     setQuantities((current) => ({
       ...current,
@@ -130,7 +138,7 @@ export const ProductSelectionModal = ({
   const resetModalState = useCallback(() => {
     setSearch("");
     setDebouncedSearch("");
-    setQuantities({});
+    setQuantities({});setPickedProducts({});
   }, []);
 
   const handleClose = useCallback(() => {
@@ -139,13 +147,13 @@ export const ProductSelectionModal = ({
   }, [onClose, resetModalState]);
 
   const selectedItems = useMemo(() => {
-    return products
+    return Object.values(pickedProducts)
       .map((product) => ({
         product,
         quantity: quantities[product.idProduct] ?? 0,
       }))
       .filter((item) => item.quantity > 0);
-  }, [products, quantities]);
+  }, [pickedProducts, quantities]);
 
   const handleConfirm = useCallback(() => {
     if (selectedItems.length === 0 || selectedItems.some(({ product }) => cannotUseWholesale(product, requireWholesalePrice))) return;
@@ -154,7 +162,7 @@ export const ProductSelectionModal = ({
   }, [onConfirm, resetModalState, selectedItems, requireWholesalePrice]);
 
   const handleQuickAdd = useCallback(
-    (product: ProductWithStockResponse) => {
+    (product: SaleSelectableProduct) => {
       const withoutWholesale = cannotUseWholesale(product, requireWholesalePrice);
       const disabled = product.stockQuantity <= 0 || withoutWholesale;
 
@@ -400,6 +408,7 @@ export const ProductSelectionModal = ({
           )}
         </div>
 
+        {onSearch&&searchPage&&<nav className="flex justify-between gap-2 p-3"><Button type="button" variant="outline" disabled={searchPage.page<=1} onClick={()=>onSearch(search,searchPage.page-1)}>Anterior</Button><span>Página {searchPage.page} de {searchPage.totalPages}</span><Button type="button" variant="outline" disabled={searchPage.page>=searchPage.totalPages} onClick={()=>onSearch(search,searchPage.page+1)}>Siguiente</Button></nav>}
         <div className="flex justify-end gap-2 border-t pt-4">
           <Button type="button" variant="outline" onClick={handleClose}>
             Cancelar

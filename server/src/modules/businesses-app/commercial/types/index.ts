@@ -70,6 +70,7 @@ export interface Resolution {
     discountTotal: number;
     total: number;
     warnings: string[];
+    breakdown?: {intentIndex:number;kind:"PRODUCT"|"BUNDLE";id:number;quantity:number;unitPrice:number;baseUnitPrice:number;origin:string;promotionSavings:number;lineDiscountAmount:number;globalDiscountAmount:number;total:number}[];
     demand: {
         idProduct: number;
         quantity: number;

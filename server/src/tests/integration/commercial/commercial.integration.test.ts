@@ -1,6 +1,6 @@
-// PREPARED / NOT RUN. No DDL/reset. Explicit operator authorization required.
+// Real gate, guarded loopback/test only. Explicit operator authorization required; no DDL/reset.
 import { randomUUID } from "node:crypto";
-import { readFileSync } from "node:fs";
+import { readFileSync,mkdirSync,writeFileSync } from "node:fs";
 import { beforeAll, afterAll, describe, it, expect, vi } from "vitest";
 import request from "supertest";
 import type { RowDataPacket } from "mysql2";
@@ -20,7 +20,10 @@ import { loginBusinessTestUser } from "@/tests/helpers/business-auth-test.helper
 import { publicCatalogConfig } from "@/config/public-catalog.config.js";
 import * as operationClock from "@/helpers/business-time.helper.js";
 const runTag = "commercialtest" + randomUUID().replaceAll("-", "").slice(0, 12);
+let posCustomerId:number;
 let tenant: OperationalBusinessFixture, other: OperationalBusinessFixture, fixturesStarted = false, cashId: number;
+const evidence:{explain:unknown[];metrics:unknown[];preflight?:unknown}={explain:[],metrics:[]};
+function saveEvidence(){const out=process.env.F22_QA_ROOT;if(out){mkdirSync(out,{recursive:true});writeFileSync(`${out}/gate-results.json`,JSON.stringify(evidence,null,2));}}
 const savedPublic = { ...publicCatalogConfig };
 async function assertTestConnection() {
     validateTestDatabaseEnvironment();
@@ -32,6 +35,7 @@ async function preflight() {
     const session = await querySingleRow<RowDataPacket>("SELECT @@session.time_zone AS zone,TIMESTAMPDIFF(SECOND,UTC_TIMESTAMP(),NOW()) AS offsetSeconds");
     expect(session?.zone).toBe("+00:00");
     expect(Number(session?.offsetSeconds)).toBe(0);
+    evidence.preflight=await querySingleRow<RowDataPacket>("SELECT DATABASE() AS db,@@version AS version,@@session.time_zone AS zone,@@session.foreign_key_checks AS foreignKeys");
     const core = Reflect.get(pool, "pool") as {
         config?: {
             connectionConfig?: {
@@ -75,7 +79,7 @@ function api(method: "get" | "post" | "put" | "delete" | "patch", path: string, 
 async function pair() { const category = await createProductCategoryFixture(tenant.business.idBusiness); const first = await createProductFixture({ idBusiness: tenant.business.idBusiness, idProductCategory: category.idProductCategory, idDeposit: tenant.defaultDeposit.idDeposit, quantity: 100 }); const second = await createProductFixture({ idBusiness: tenant.business.idBusiness, idProductCategory: category.idProductCategory, idDeposit: tenant.defaultDeposit.idDeposit, quantity: 100 }); await pool.query("UPDATE products SET price_wholesale=15 WHERE idBusiness=? AND idProduct IN (?)", [tenant.business.idBusiness, [first.idProduct, second.idProduct]]); return [first, second]; }
 function definition(ids: number[]) { return { name: "Combo QA", slug: "combo-" + randomUUID(), mode: "FIXED_PRICE", fixedPrice: 49, enabled: true, published: true, components: [{ idProduct: ids[0], quantity: 2 }, { idProduct: ids[1], quantity: 1 }] }; }
 async function createBundle(ids: number[], extra: object = {}) { const payload = { ...definition(ids), ...extra }; const response = await api("post", "/bundles").send(payload); expect(response.status, response.text).toBe(201); return { id: Number(response.body.data.idBundle), payload }; }
-async function quote(items: object[]) { const intent = { idDeposit: tenant.defaultDeposit.idDeposit, items }; const response = await api("post", "/sales/commercial-quote").send(intent); expect(response.status, response.text).toBe(200); return { intent, quote: response.body.data }; }
+async function quote(items: object[]) { const intent = { idDeposit: tenant.defaultDeposit.idDeposit, idCustomer:items.some(i=>"kind" in i&&i.kind==="BUNDLE")?posCustomerId:null,items }; const response = await api("post", "/sales/commercial-quote").send(intent); expect(response.status, response.text).toBe(200); return { intent, quote: response.body.data }; }
 function paymentBody(q: {
     intent: object;
     quote: {
@@ -119,16 +123,17 @@ async function cleanupOwnFixtures(): Promise<void> {
     }
     expect(await countRows("businesses", "LEFT(slug, ?) = ?", [prefix.length, prefix])).toBe(0);
     expect(await countRows("users", "LEFT(username, ?) = ?", [runTag.length, runTag])).toBe(0);
+    expect(Number((await querySingleRow<RowDataPacket>("SELECT @@session.foreign_key_checks AS n"))?.n)).toBe(1);saveEvidence();
     console.info(`Business-date cleanup OK: ${runTag}, tenants=${ids.length}, users=${userIds.length}, FK checks preserved`);
 }
 describe("F1 commercial HTTP/MySQL gate (operator only)", function gate() {
-    beforeAll(async function setup() { await preflight(); fixturesStarted = true; tenant = await createOperationalBusinessFixture(runTag + "_a"); other = await createOperationalBusinessFixture(runTag + "_b"); cashId = (await createCashSessionFixture({ idBusiness: tenant.business.idBusiness, idUser: tenant.owner.idUser, idCashRegister: tenant.defaultCashRegister.idCashRegister })).idCashSession; publicCatalogConfig.enabled = true; publicCatalogConfig.businessSlug = tenant.business.slug; });
+    beforeAll(async function setup() { await preflight(); fixturesStarted = true; tenant = await createOperationalBusinessFixture(runTag + "_a"); other = await createOperationalBusinessFixture(runTag + "_b"); posCustomerId=(await (await import("@/tests/fixtures/customer.fixture.js")).createCustomerFixture(tenant.business.idBusiness)).idCustomer; cashId = (await createCashSessionFixture({ idBusiness: tenant.business.idBusiness, idUser: tenant.owner.idUser, idCashRegister: tenant.defaultCashRegister.idCashRegister })).idCashSession; publicCatalogConfig.enabled = true; publicCatalogConfig.businessSlug = tenant.business.slug; });
     afterAll(async function cleanup() {
         Object.assign(publicCatalogConfig, savedPublic);
         if (fixturesStarted)
             await cleanupOwnFixtures();
     });
-    it("anonymous and unprivileged roles cannot manage definitions or read costs", async function permissions() { expect((await request(getTestApp()).post("/api/sales/commercial-quote").send({})).status).toBe(401); const seller = await createBusinessUserFixture({ idBusiness: tenant.business.idBusiness, role: "SELLER", usernamePrefix: runTag }); const auth = await loginBusinessTestUser({ username: seller.username, password: seller.plainPasswordForTest }); expect((await request(getTestApp()).get("/api/bundles").set("Cookie", auth.cookies)).status).toBe(403); expect((await request(getTestApp()).get("/api/sales/1/commercial-costs").set("Cookie", auth.cookies)).status).toBe(403); });
+    it("anonymous and unprivileged roles cannot manage definitions or read costs", async function permissions() { expect((await request(getTestApp()).post("/api/sales/commercial-quote").send({})).status).toBe(401); const seller = await createBusinessUserFixture({ idBusiness: tenant.business.idBusiness, role: "SELLER", usernamePrefix: runTag }); const auth = await loginBusinessTestUser({ username: seller.username, password: seller.plainPasswordForTest }); expect((await request(getTestApp()).get("/api/bundles").set("Cookie", auth.cookies)).status).toBe(403);expect((await request(getTestApp()).get(`/api/sales/pos/products?idDeposit=${tenant.defaultDeposit.idDeposit}`).set("Cookie",auth.cookies)).status).toBe(200);expect((await request(getTestApp()).get(`/api/sales/pos/bundles?idDeposit=${tenant.defaultDeposit.idDeposit}`).set("Cookie",auth.cookies)).status).toBe(403); expect((await request(getTestApp()).get("/api/sales/1/commercial-costs").set("Cookie", auth.cookies)).status).toBe(403); });
     it("defaults disabled/unpublished and old product contract stays intact", async function defaults() {
         const [a, b] = await pair(), bundle = await createBundle([a.idProduct, b.idProduct], { enabled: false, published: false });
         const hidden = await request(getTestApp()).get("/api/public/catalog/bundles/" + bundle.payload.slug);
@@ -253,6 +258,8 @@ describe("F1 commercial HTTP/MySQL gate (operator only)", function gate() {
             sql: string;
             args: unknown[];
         }[] = [
+            {sql:"SELECT p.idProduct FROM products p JOIN product_categories c ON c.idBusiness=p.idBusiness AND c.idProductCategory=p.idProductCategory WHERE p.idBusiness=? AND p.is_active=1 AND c.is_active=1 AND p.sale_mode='STOCK' AND (?='' OR p.name LIKE CONCAT('%',?,'%') OR p.barcode=?) ORDER BY p.name,p.idProduct LIMIT ? OFFSET ?",args:[id,'','','',100,0]},
+            {sql:"SELECT p.idBundle FROM product_bundles p WHERE p.idBusiness=? AND p.enabled=1 AND (p.starts_at IS NULL OR p.starts_at<=?) AND (p.ends_at IS NULL OR p.ends_at>?) AND (?='' OR p.name LIKE CONCAT('%',?,'%')) ORDER BY p.name,p.idBundle LIMIT ? OFFSET ?",args:[id,now,now,'','',50,0]},
             { sql: JSON.parse(batch), args: [tenant.business.slug, [1, 2]] },
             { sql: `SELECT COUNT(*) AS total ${predicate}`, args: [id, now, now, "", "", null, null] },
             { sql: `SELECT b.idBundle ${predicate} ORDER BY b.name,b.idBundle LIMIT ? OFFSET ?`, args: [id, now, now, "", "", null, null, 20, 0] },
@@ -262,7 +269,60 @@ describe("F1 commercial HTTP/MySQL gate (operator only)", function gate() {
         for (const query of reads) {
             const [plan] = await pool.query<RowDataPacket[]>("EXPLAIN " + query.sql, query.args);
             expect(plan.length).toBeGreaterThan(0);
+            evidence.explain.push({sql:query.sql,plan});
             console.info("COMMERCIAL_EXPLAIN", { query: query.sql, plan });
         }
     });
+    it("F2.2 private POS batch preloads internal offers, tiers and no costs",async()=>{
+      const [a,b]=await pair();const promo=await api('post','/product-promotions').send({idProduct:a.idProduct,tier:'RETAIL',mode:'FIXED_PRICE',value:18,enabled:true,published:false});expect(promo.status).toBe(201);
+      const bundle=await createBundle([a.idProduct,b.idProduct],{published:false});
+      const response=await api('get',`/sales/pos/products?idDeposit=${tenant.defaultDeposit.idDeposit}&ids=${a.idProduct},${b.idProduct}`);expect(response.status,response.text).toBe(200);expect(response.body.data.items).toHaveLength(2);expect(response.body.data.items.find((p:{idProduct:number})=>p.idProduct===a.idProduct).prices.retail.effectivePrice).toBe(18);expect(response.headers['server-timing']).toMatch(/queries/);evidence.metrics.push({kind:"products",timing:response.headers["server-timing"]});expect(JSON.stringify(response.body.data)).not.toMatch(/priceCost|price_cost|unitCost|margin|grossProfit/);
+      const combos=await api('get',`/sales/pos/bundles?idDeposit=${tenant.defaultDeposit.idDeposit}&ids=${bundle.id}`);expect(combos.status,combos.text).toBe(200);evidence.metrics.push({kind:"bundles",timing:combos.headers["server-timing"]});expect(combos.body.data.items[0].prices.retail.effectivePrice).toBe(49);expect(combos.body.data.items[0].components[0].product.prices.wholesale.effectivePrice).toBe(15);
+      expect((await api('get',`/sales/pos/products?idDeposit=${other.defaultDeposit.idDeposit}`)).status).toBe(400);
+    });
+    it("F2.2 consumer cannot quote or commit a new bundle, v1 and v2",async()=>{
+      const [a,b]=await pair(),bundle=await createBundle([a.idProduct,b.idProduct]);
+      for(const pricingVersion of [undefined,2]){const intent={idDeposit:tenant.defaultDeposit.idDeposit,pricingVersion,items:[{kind:'BUNDLE',id:bundle.id,quantity:1}]};const response=await api('post','/sales/commercial-quote').send(intent);expect(response.status).toBe(400);expect(response.body.code).toBe('COMBO_CUSTOMER_REQUIRED');const commit=await api('post','/sales/commercial',tenant,randomUUID()).send({...intent,idCashSession:cashId,expectedSignature:'0'.repeat(64),expectedTotal:49,payments:[{idPaymentMethod:tenant.cashPaymentMethod.idPaymentMethod,amount:49,status:'CONFIRMED'}]});expect(commit.status).toBe(400);expect(commit.body.code).toBe('COMBO_CUSTOMER_REQUIRED');}
+    });
+    it("F2.2 offer+extra discount and net global persist exact totals, replay and ticket",async()=>{
+      const [a,b]=await pair();await pool.query('UPDATE products SET price_sale=10000 WHERE idBusiness=? AND idProduct=?',[tenant.business.idBusiness,a.idProduct]);await pool.query('UPDATE products SET price_sale=17000 WHERE idBusiness=? AND idProduct=?',[tenant.business.idBusiness,b.idProduct]);
+      expect((await api('post','/product-promotions').send({idProduct:a.idProduct,tier:'RETAIL',mode:'FIXED_PRICE',value:9000,enabled:true,published:false})).status).toBe(201);
+      const intent={pricingVersion:2,idDeposit:tenant.defaultDeposit.idDeposit,idCustomer:null,globalDiscountPercent:10,items:[{kind:'PRODUCT',id:a.idProduct,quantity:1,lineDiscountPercent:5},{kind:'PRODUCT',id:b.idProduct,quantity:1,lineDiscountPercent:10}]};
+      const response=await api('post','/sales/commercial-quote').send(intent);expect(response.status,response.text).toBe(200);expect(response.body.data.total).toBe(22320);expect(response.body.data.breakdown.map((l:{total:number})=>l.total)).toEqual([8550,13770]);
+      const q={intent,quote:response.body.data},body=paymentBody(q),key=randomUUID();const commit=await api('post','/sales/commercial',tenant,key).send(body);expect(commit.status,commit.text).toBe(201);expect(commit.body.data.sale.total).toBe(22320);expect((await api('post','/sales/commercial',tenant,key).send(body)).status).toBe(200);
+      const ticket=await api('get',`/tickets/sale/${commit.body.data.sale.idSale}`);expect(ticket.body.data.sale.total).toBe(22320);
+    });
+    it("F2.2 first-buy AUTO_WHOLESALE includes prospective bundle physical units",async()=>{
+      const [a,b]=await pair(),customer=await createCustomerFixture(tenant.business.idBusiness);await pool.query("UPDATE businesses SET wholesale_enabled=1,wholesale_qualification_type='QUANTITY',wholesale_minimum_quantity=3,wholesale_minimum_amount=NULL WHERE idBusiness=?",[tenant.business.idBusiness]);
+      try{const bundle=await createBundle([a.idProduct,b.idProduct],{mode:'AUTO_WHOLESALE',fixedPrice:null,published:false});const intent={pricingVersion:2,idDeposit:tenant.defaultDeposit.idDeposit,idCustomer:customer.idCustomer,items:[{kind:'BUNDLE',id:bundle.id,quantity:1}]};const q=await api('post','/sales/commercial-quote').send(intent);expect(q.status,q.text).toBe(200);expect(q.body.data.pricingType).toBe('WHOLESALE');expect(q.body.data.total).toBe(45);const result=await api('post','/sales/commercial',tenant,randomUUID()).send({...paymentBody({intent,quote:q.body.data}),pricingType:'WHOLESALE'});expect(result.status,result.text).toBe(201);expect((await querySingleRow<RowDataPacket>('SELECT pricing_tier FROM customers WHERE idBusiness=? AND idCustomer=?',[tenant.business.idBusiness,customer.idCustomer]))?.pricing_tier).toBe('WHOLESALE');}
+      finally{await pool.query("UPDATE businesses SET wholesale_enabled=0,wholesale_qualification_type='AMOUNT',wholesale_minimum_quantity=NULL,wholesale_minimum_amount=NULL WHERE idBusiness=?",[tenant.business.idBusiness]);}
+    });
+
+
+    it('F2.2 fractional physical gross is persisted per line without SQL changes',async()=>{
+      const [a,b]=await pair();await pool.query("UPDATE products SET unit_type='KG',price_sale=0.5,price_cost=0.01 WHERE idBusiness=? AND idProduct IN (?)",[tenant.business.idBusiness,[a.idProduct,b.idProduct]]);
+      const intent={pricingVersion:2,idDeposit:tenant.defaultDeposit.idDeposit,items:[a,b].map(p=>({kind:'PRODUCT',id:p.idProduct,quantity:0.03}))};
+      const q=await api('post','/sales/commercial-quote').send(intent);expect(q.status,q.text).toBe(200);expect(q.body.data.subtotal).toBe(0.04);const response=await api('post','/sales/commercial',tenant,randomUUID()).send(paymentBody({intent,quote:q.body.data}));expect(response.status,response.text).toBe(201);
+      const [physical]=await pool.query<RowDataPacket[]>('SELECT subtotal FROM sale_details WHERE idBusiness=? AND idSale=? ORDER BY idSaleDetail',[tenant.business.idBusiness,response.body.data.sale.idSale]);expect(physical.map(l=>Number(l.subtotal))).toEqual([0.02,0.02]);expect(response.body.data.sale.total).toBe(0.04);
+    });
+    it.runIf(process.env.F22_BROWSER_QA==='true')('F2.2 authenticated browser against real isolated API',async()=>{
+      const {spawn}=await import('node:child_process');
+      // A fresh UUID tenant is covered by cleanupOwnFixtures's exact run prefix.
+      const browserTenant=await createOperationalBusinessFixture(runTag+'_browser');
+      const cash=await createCashSessionFixture({idBusiness:browserTenant.business.idBusiness,idUser:browserTenant.owner.idUser,idCashRegister:browserTenant.defaultCashRegister.idCashRegister});void cash;
+      const customer=await createCustomerFixture(browserTenant.business.idBusiness,'QA navegador');
+      const category=await createProductCategoryFixture(browserTenant.business.idBusiness),products:Awaited<ReturnType<typeof createProductFixture>>[]=[];
+      for(let i=0;i<100;i++)products.push(await createProductFixture({idBusiness:browserTenant.business.idBusiness,idProductCategory:category.idProductCategory,idDeposit:browserTenant.defaultDeposit.idDeposit,quantity:100}));
+      const combo=await api('post','/bundles',browserTenant).send({...definition(products.slice(0,2).map(p=>p.idProduct)),published:false});expect(combo.status,combo.text).toBe(201);
+      const server=getTestApp().listen(0,'127.0.0.1');await new Promise<void>(resolve=>server.once('listening',resolve));
+      try{const address=server.address();if(!address||typeof address==='string')throw Error('Loopback listener missing');
+        const child=spawn(process.execPath,['scripts/f22-browser-qa.mjs'],{cwd:process.cwd(),windowsHide:true,stdio:['pipe','pipe','pipe','ipc']});
+        if(!child.stdin||!child.stdout||!child.stderr)throw new Error('Browser runner pipes missing');
+        child.stdin.end(JSON.stringify({host:'127.0.0.1',database:'punto_venta_integration_test',port:address.port,deposit:browserTenant.defaultDeposit.idDeposit,cookies:browserTenant.auth.cookies,products,customer:customer.fullName,out:process.env.F22_QA_ROOT}));
+        child.on('message',async(message:unknown)=>{const m=message as {id:number;action:string};if(m.action==='raise-price'){await pool.query('UPDATE products SET price_sale=21 WHERE idBusiness=? AND idProduct=?',[browserTenant.business.idBusiness,products[0].idProduct]);child.send({id:m.id,ok:true});}});
+        let output='';child.stdout.on('data',chunk=>output+=String(chunk));child.stderr.on('data',chunk=>output+=String(chunk));
+        const status=await new Promise<number|null>(resolve=>child.once('exit',resolve));expect(status,output).toBe(0);expect(await countRows('sales','idBusiness=?',[browserTenant.business.idBusiness])).toBe(1);expect(Number((await querySingleRow<RowDataPacket>('SELECT total FROM sales WHERE idBusiness=?',[browserTenant.business.idBusiness]))?.total)).toBe(21);
+      }finally{await new Promise<void>((resolve,reject)=>server.close(error=>error?reject(error):resolve()));}
+    },180000);
+
 });

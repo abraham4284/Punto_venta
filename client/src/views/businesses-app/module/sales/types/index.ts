@@ -122,7 +122,7 @@ export interface CartItem {
 }
 
 export interface ProductSelection {
-  product: ProductWithStockResponse;
+  product: SaleSelectableProduct;
   quantity: number;
 }
 
@@ -338,3 +338,5 @@ export interface SaleMetricsData {
   cancelledPercentage: number;
   completedTotal: number;
 }
+
+export type SaleSelectableProduct = Pick<ProductWithStockResponse, "idProduct"|"name"|"barcode"|"imageUrl"|"priceSale"|"priceWholesale"|"unitType"|"isActive"|"stockQuantity">;

@@ -1,6 +1,9 @@
+import {performance} from "node:perf_hooks";
+import {posTier} from "../helpers/pos-pricing.js";
 import { createHash } from "node:crypto";
 import type { PoolConnection } from "mysql2/promise";
-import { Decimal } from "decimal.js";
+import { Decimal as DecimalJs } from "decimal.js";
+const Decimal=DecimalJs.clone({precision:60,rounding:DecimalJs.ROUND_HALF_UP});
 import { pool } from "@/db/db.js";
 import { operationNow } from "@/helpers/business-time.helper.js";
 import { safeEvaluateStockNotification } from "@/modules/notifications/services/notifications.service.js";
@@ -8,7 +11,7 @@ import {
   createSaleWithinTransaction,
   getSaleByIdService,
 } from "../../sales/services/sales.service.js";
-import { createSaleSchema } from "../../sales/validations/sales.validations.js";
+import { createSaleSchema,createCommercialSaleV2Schema } from "../../sales/validations/sales.validations.js";
 import type { CreateSalePayload } from "../../sales/types/index.js";
 import {
   applyWholesalePricing,
@@ -32,6 +35,7 @@ export function digest(value: unknown): string {
   return createHash("sha256").update(JSON.stringify(value)).digest("hex");
 }
 export function intentFingerprint(input: CommitInput): string {
+  if("pricingVersion" in input)return digest({pricingVersion:2,idDeposit:input.idDeposit,idCustomer:input.idCustomer,pricingType:input.pricingType,globalDiscountPercent:input.globalDiscountPercent,items:input.items.map(i=>({kind:i.kind,id:i.id,quantity:i.quantity,mode:i.mode,manualUnitPrice:i.manualUnitPrice??null,lineDiscountPercent:i.lineDiscountPercent})),deliveryFee:input.deliveryFee,idCashSession:input.idCashSession,expectedTotal:input.expectedTotal,acceptBelowCost:input.acceptBelowCost,payments:input.payments,delivery:input.delivery??null,observation:input.observation??null});
   // Explicit ordered shape: no clock, current costs, quote signature or dynamic config.
   return digest({
     idDeposit: input.idDeposit,
@@ -74,7 +78,7 @@ async function context(
   if (input.idCustomer != null) {
     const c = await rows(
       db,
-      "SELECT is_active FROM customers WHERE idBusiness=? AND idCustomer=? FOR UPDATE",
+      "SELECT is_active FROM customers WHERE idBusiness=? AND idCustomer=?"+(cashSession!=null?" FOR UPDATE":""),
       [business, input.idCustomer],
     );
     if (!c[0]?.is_active) throw new CommercialError("CUSTOMER_UNAVAILABLE");
@@ -92,7 +96,9 @@ async function prepare(
   actor: number,
   input: QuoteInput,
   now: Date,
+  lock=true,
 ) {
+  if(input.idCustomer==null&&input.items.some(i=>i.kind==="BUNDLE"))throw new CommercialError("COMBO_CUSTOMER_REQUIRED");
   const definitions = await bundles(
     db,
     business,
@@ -103,7 +109,7 @@ async function prepare(
       .map(function id(i) {
         return i.id;
       }),
-    true,
+    lock,
   );
   const ids = [
     ...new Set([
@@ -123,17 +129,19 @@ async function prepare(
   ].sort(function order(a, b) {
     return a - b;
   });
-  const catalog = await products(db, business, ids, true),
-    offers = await promotions(db, business, ids, true);
-  const resolution = resolve(
-    input.items,
-    catalog,
-    offers,
-    definitions,
-    input.pricingType,
-    now,
-  );
-  const stockByProduct = await stock(db, business, input.idDeposit, ids, true);
+  const catalog = await products(db, business, ids, lock),
+    offers = await promotions(db, business, ids, lock);
+  let effectiveTier=input.pricingType;
+  if("pricingVersion" in input){
+    const demand=new Map<number,DecimalJs>();
+    for(const i of input.items){if(i.kind==="PRODUCT")demand.set(i.id,(demand.get(i.id)??new Decimal(0)).plus(i.quantity));else for(const c of definitions.get(i.id)?.components??[])demand.set(c.idProduct,(demand.get(c.idProduct)??new Decimal(0)).plus(new Decimal(c.quantity).mul(i.quantity)));}
+    const p=(await rows(db,"SELECT wholesale_enabled,wholesale_qualification_type,wholesale_minimum_amount,wholesale_minimum_quantity FROM businesses WHERE idBusiness=? AND is_active=1"+(lock?" LOCK IN SHARE MODE":""),[business]))[0];
+    const c=input.idCustomer==null?null:(await rows(db,"SELECT pricing_tier,is_active FROM customers WHERE idBusiness=? AND idCustomer=?"+(lock?" FOR UPDATE":""),[business,input.idCustomer]))[0];
+    if(!p)throw new CommercialError("BUSINESS_UNAVAILABLE");if(input.idCustomer!=null&&!c)throw new CommercialError("CUSTOMER_UNAVAILABLE");
+    effectiveTier=posTier({enabled:!!p.wholesale_enabled,type:p.wholesale_qualification_type,minimumAmount:p.wholesale_minimum_amount==null?null:Number(p.wholesale_minimum_amount),minimumQuantity:p.wholesale_minimum_quantity==null?null:Number(p.wholesale_minimum_quantity)},c?{tier:c.pricing_tier,active:!!c.is_active}:null,[...demand].map(([idProduct,q])=>({idProduct,quantity:q.toNumber()})),catalog);
+  }
+  const resolution=resolve(input.items.map(i=>({...i,discount:"lineDiscountPercent" in i?0:i.discount})),catalog,offers,definitions,effectiveTier,now,"pricingVersion" in input?{percentages:input.items.map(i=>i.lineDiscountPercent),globalPercent:input.globalDiscountPercent}:undefined);
+  const stockByProduct = await stock(db, business, input.idDeposit, ids, lock);
   const available = resolution.demand.every(function fits(d) {
     return new Decimal(stockByProduct.get(d.idProduct) ?? 0).gte(d.quantity);
   });
@@ -142,7 +150,7 @@ async function prepare(
     idUser: actor,
     idDeposit: input.idDeposit,
     idCustomer: input.idCustomer,
-    pricingType: input.pricingType,
+    pricingType: effectiveTier,
     idCashSession: 0,
     idempotencyKey: "",
     payments: [],
@@ -151,10 +159,11 @@ async function prepare(
     total: resolution.total,
     items: resolution.lines,
   };
-  await applyWholesalePricing(db, dummy, 0, true);
+  if(!("pricingVersion" in input))await applyWholesalePricing(db, dummy, 0, true);
   const total = money(new Decimal(resolution.total).plus(input.deliveryFee));
   const signature = digest({
-    pricingType: input.pricingType,
+    ...("pricingVersion" in input?{pricingVersion:2,breakdown:resolution.breakdown}:{}),
+    pricingType: effectiveTier,
     lines: resolution.lines,
     deliveryFee: input.deliveryFee,
     total,
@@ -164,6 +173,7 @@ async function prepare(
   });
   return {
     ...resolution,
+    ...("pricingVersion" in input?{pricingVersion:2,pricingType:effectiveTier,productLabels:[...catalog.values()].map(p=>({idProduct:p.idProduct,name:p.name,imageUrl:p.imageUrl}))}:{}),
     total,
     asOf: now.toISOString(),
     signature,
@@ -180,11 +190,15 @@ export async function commercialQuote(
   business: number,
   actor: number,
   input: QuoteInput,
+  measured?:(queries:number,durationMs:number)=>void,
 ) {
-  return transaction(async function quote(db) {
-    await context(db, business, input);
-    return prepare(db, business, actor, input, operationNow());
-  });
+  const start=performance.now();let queries=0;
+  const result=await transaction(async function quote(connection) {
+    const db=new Proxy(connection,{get(target,key,receiver){if(key==='query')return(...args:unknown[])=>{queries++;return Reflect.apply(target.query,target,args);};return Reflect.get(target,key,receiver);}});
+    await context(db,business,input);
+    return prepare(db,business,actor,input,operationNow(),false);
+  },true);
+  measured?.(queries,performance.now()-start);return result;
 }
 export async function commercialDetails(
   business: number,
@@ -268,6 +282,7 @@ export async function commitCommercial(
     );
     if (existing.length)
       throw new CommercialError("IDEMPOTENCY_KEY_CONFLICT", 409);
+    if(input.idCustomer==null&&input.items.some(i=>i.kind==="BUNDLE"))throw new CommercialError("COMBO_CUSTOMER_REQUIRED");
     let quote: Awaited<ReturnType<typeof prepare>>;
     let now: Date;
     try {
@@ -285,6 +300,7 @@ export async function commitCommercial(
       throw error;
     }
     if (
+      ("pricingVersion" in input&&quote.pricingType!==input.pricingType)||
       quote.signature !== input.expectedSignature ||
       quote.total !== input.expectedTotal ||
       !quote.canCommit
@@ -292,7 +308,7 @@ export async function commitCommercial(
       throw new CommercialError("COMMERCIAL_REQUOTE_REQUIRED", 409);
     if (quote.warnings.includes("BELOW_COST") && !input.acceptBelowCost)
       throw new CommercialError("BELOW_COST_CONFIRMATION_REQUIRED", 409);
-    const data = createSaleSchema.parse({
+    const data = ("pricingVersion" in input?createCommercialSaleV2Schema:createSaleSchema).parse({
       idBusiness: business,
       idUser: actor,
       idDeposit: input.idDeposit,

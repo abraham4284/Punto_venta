@@ -2,7 +2,7 @@
 
 Fecha: 2026-12-06. Rama `dev`, HEAD inicial `fa1e27e6fdf4788d54d6f70db861555b10a0163a`, checkout inicialmente limpio. No commit/push/merge, cambio de rama ni despliegue.
 
-> Actualización vigente: F2.1 UX operativa y publicación independiente implementada; ver sección F2.1 al final. El cierre funcional F2 está implementado; pruebas nuevas y smoke autorizado en la sección «Cierre funcional F2» al final. El registro siguiente conserva la entrega provisional anterior.
+> Actualización vigente: F2.2 POS unificado y QA real; ver sección F2.2 al final. F2.1 conserva su evidencia histórica. El cierre funcional F2 está implementado; pruebas nuevas y smoke autorizado en la sección «Cierre funcional F2» al final. El registro siguiente conserva la entrega provisional anterior.
 
 ## Estado histórico de la entrega provisional
 
@@ -226,3 +226,77 @@ Add authorized thumbnails, compact cart and paginated combo dialog.
 Review live server prices before checkout and fix permission-aware recovery history.
 Validate frontend regressions and responsive fixture QA; document pending real UI/API gate.
 ```
+
+## F2.2 — POS unificado y QA real (2026-12-06)
+
+Base inspeccionada: dev/6cd78775e443e1d93fc6df82443287c013535189, checkout inicialmente limpio. Alcance full-stack de esta solicitud, sin SQL, Git de escritura, deploy ni cambios en catalogo-web/client/text.txt. El prompt histórico F2.1 no limita el alcance autorizado F2.2. Autorización nueva del operador: gate actualizado y navegador autenticado exclusivamente loopback, DB punto_venta_integration_test, NODE_ENV=test, fixtures UUID y cleanup acotado, sin DDL/reset/producción.
+
+### Implementación y contraste económico
+
+Una sola Nueva Venta v2, sin radios ni fallback legacy; precarga privada por depósito con ambos tiers/ofertas, combos completos y búsqueda/paginación SQL antes de agregar. Cálculo local Decimal.js precisión60/HALF_UP, revisión final de cambios de economía/origen/revisión/composición/tier/stock. Quote explícito al registrar, aceptación de cambios y congelamiento del intento; reintento incierto conserva cuerpo/UUID sin recotizar. Contexto refresca por foco/frontera/botón, nunca por cada cantidad/descuento. Cache acotado y selected IDs en batch; selección de modal conserva productos entre páginas.
+
+Línea porcentual también sobre precio promocional; global sobre neto después de línea solo BASE/MANUAL. Producto17000/línea10%/global10%=13770; oferta10000→9000/línea5%=8550 sin global; dos combos49+suelto20=118. Ahorro promocional no se resta otra vez. Combo sin descuentos extra y con cliente activo; demanda propuesta permite primera compra AUTO_WHOLESALE. Nuevos combos anónimos se rechazan en quote/commit v1/v2; replay histórico precede la regla. Contrato/fingerprint v1 y Orders/legacy conservados. V2 rechaza intenciones duplicadas kind/id.
+
+V2 valida suma de gross redondeado por físico, no modifica procedure: dos pesables0.03×0.50 persisten0.02+0.02=0.04 y cabecera0.04 en MySQL. Detalle/A4 usa subtotal almacenado para no reinterpretar v1 ni v2. Vaciar/última eliminación reinicia totales, porcentajes, drafts, consentimientos, importes de pago y envío; conserva cliente/depósito/caja/catálogo. El intento incierto bloquea esta acción. Sin precio0 ficticio ni stock paralelo.
+
+### Verificaciones ejecutadas
+
+| Verificación | Resultado / alcance |
+| --- | --- |
+| Frontend `node --test scripts/*.test.mjs` | 537/537 PASS, incluye10 casos nuevos puros de proyección/identidad/0/1/10/50/100 líneas. |
+| Backend `npx vitest run --config vitest.commercial.config.ts` | 536/536 PASS,18 archivos, DB-free tras inspección de setup/mocks. Contratos económicos, v1/replay, v2, porcentajes inválidos, promoción interna, manual y pesables. |
+| Frontend `npm run build` | PASS; advertencias existentes de chunks grandes/imports dinámicos. |
+| Backend `npm run build` | PASS, tsc y tsc-alias. |
+| ESLint acotado | PASS sobre todos los archivos src frontend modificados/nuevos; no se certifica lint global ajeno. |
+| Gate HTTP/MySQL + navegador | 27/27 PASS,21 históricos actualizados con cliente para combos +5 casos v2 HTTP +1 caso navegador real. |
+| Documentación | Enlaces/rutas locales, diff --check, status y stat revisados al cierre. |
+
+Preflight real: MySQL8.0.33,127.0.0.1:3306,punto_venta_integration_test,NODE_ENV=test,sesiónUTC+00:00/driverZ, tablas/costo/constraints/índices/permisos F1 y cuerpos/firmas Sales14/9; plan activo preexistente. Sin crear catálogos globales. El perfil local se usó solo en memoria; .env/.env.test no se editaron y no se imprimieron credenciales. Las suites generales npm test del backend no se ejecutaron.
+
+La suite conserva cleanup con tenant/usuario de prefijo UUID, joins y orden de dependencias, FK activas; assertions finales cero tenants/usuarios de esa ejecución y foreign_key_checks=1. Sin resetIntegrationTestData, DDL, migración, TRUNCATE, FK disable ni conexión remota. La primera ejecución encontró una fixture de restauración con mínimo0 incompatible; se corrigió aNULL, cleanup comprobado. Se corrigieron también expectativas del driver sobre texto/capitalización; no fueron fallos económicos ocultados. El último gate vuelve a ejecutar todo.
+
+### Navegador real y rendimiento
+
+Chrome headless con CreateSalePage/componentes/hooks/Axios reales, login/cookies BUSINESS de fixtures y API Express efímera loopback respaldada por la DB autorizada. Vite solo hace proxy del API; **no hay adaptador mock de Axios ni respuesta económica inventada**. El driver interrumpe una respuesta de commit ya emitida para simular pérdida de red; verifica retry exacto con misma key/body, sin quote adicional, y la suite contrasta una sola venta por21 en DB.
+
+Escenarios: alta local progresiva1/10/50/100;20 ediciones con latencia2s; viewport inicial1366×768 y capturas de390/768/1366/1920px; sin overflow horizontal; vaciar/última eliminación; consumidor con combo deshabilitado; combo precargado + cantidad + suelto118; global excluye combo; cambio maestro20→21 después de precarga fuerza revisión sin cobrar; respuesta perdida y replay. SELLER sales.create puede leer productos y no combos sin bundles.view, probado HTTP; no grants nuevos. Backend además prueba promociones internas/persistencia/pagos/ticket, primera compra mayorista y tenant/deposito ajeno; gate F1 cubre concurrencia/stock, histórico, anulación, devolución, Orders y caja.
+
+Comparación medida en este host, misma API/producto: el hook useCommercialQuote de F2.1 sin cambios se monta como baseline separado;20 ediciones espaciadas350ms iniciaron20 HTTP quote (los anteriores se cancelan), con2s de latencia y estabilización final alrededor2.3s. **No es benchmark histórico de toda la página ni prueba de20 transacciones SQL completadas.** En F2.2 las mismas20 ediciones de descuento iniciaron0 HTTP al API. Añadir los productos ya cargados1/10/50/100 y seleccionar/agregar/editar/quitar el combo cargado tampoco llama al API; búsqueda/precarga/registro son operaciones separadas. Conteo excluye recursos estáticos/Vite/imágenes.
+
+Muestra de la última ejecución guardada (ms, medición del driver):
+
+| Operación | HTTP API durante edición/alta | Latencia observada |
+| --- | --- | --- |
+| Alta con 1 líneas resultantes | 0 | 59.4 ms |
+| Alta con 10 líneas resultantes | 0 | 78.9 ms |
+| Alta con 50 líneas resultantes | 0 | 120.1 ms |
+| Alta con 100 líneas resultantes | 0 | 305.8 ms |
+| 100 altas progresivas | 0 por alta | p50 126.6 / p95 219.3 ms |
+| 20 ediciones F2.2, red con 2000ms | 0 | p50 83.8 / p95 183.1 ms |
+| Baseline hook F2.1, 20 ediciones | 20 iniciadas | estabilización tras última edición 2315.7 ms |
+
+Lectura POS products: `pos;dur=2.91;desc="8 queries"`. Lectura POS bundles: `pos;dur=3.82;desc="12 queries"`.
+
+Los JSON guardan muestras exactas, p50/p95 de automatización y Server-Timing. Tiempos incluyen CDP/input/React/frames, no representan solo CPU Decimal ni SLA de hosting. La precarga de100 productos usa8 consultas de datos batch y un combo con componentes12, sin N+1 por producto; el quote v2 del escenario registrado usa8 lecturas de datos. Los contadores excluyen SET/conexión/begin/commit; no se deducen tiempos de lock ni costo SQL total a partir de ellos.
+
+Siete EXPLAIN reales, incluidos listados POS nuevos. En la fixture pequeña el optimizador puede elegir ALL/filesort sobre products (40 filas) y eq_ref en categoría, con índices tenant candidatos; no equivale a auditoría de cardinalidad productiva ni justifica índices/DDL adicionales. No se atribuye la latencia a Hostinger/Railway por suposición. Revalidar desempeño con volumen real en QA antes de escalar.
+
+Evidencia local fuera de Git: `C:/Users/Abrah/.codex/visualizations/2026/10/31/01a18f43-9087-77d1-84c1-f46376335b8d/f22-pos/`: browser-results.json, gate-results.json, gate-final.log, client-tests.log y pos-{390,768,1366,1920}.png. Incluye baseline y muestras, SQL/planes sin secretos, preflight y métricas. Capturas390/1366 revisadas. Procesos propios de Vite/Chrome/API cerrados por finally.
+
+Drivers persistentes: [suite guardada](../server/src/tests/integration/commercial/commercial.integration.test.ts), [driver Chrome](../server/scripts/f22-browser-qa.mjs), [entrada QA real/baseline](../client/scripts/f22-pos-qa.jsx), [tests de proyección](../client/scripts/pos-pricing.test.mjs). La entrada de QA vive en scripts y no está en el router/build de la app. Para repetir, preparar conexión de test por mecanismo existente, autorización vigente, F22_BROWSER_QA=true y F22_QA_ROOT absoluto; ejecutar vitest.commercial-integration.config.ts. La prueba de navegador solo se habilita con esa variable, exige Chrome instalado y puertos4206/9258 libres; no hay endpoint de fixtures en runtime productivo.
+
+### Límites, rollout y estado
+
+Implementación y validación aislada completadas: READY FOR QA. No se declara READY FOR PRODUCTION ni promoción realizada. Backend/frontend deben desplegarse coordinados por soporte v2/DTO; F2.2 no tiene SQL para ejecutar. Conservar flujo dev→qa→master bajo operador y campañas web reales apagadas hasta consumidor F3 compatible. No se tocó ese consumidor ni se activó ninguna campaña operativa. Rollback coordinado conserva físicos/snapshots y nunca reescribe históricos.
+
+**Pendiente específico:** el caso original Combo Perfumería / Laly no tiene status/code real ni acceso autorizado a esos datos; WHOLESALE_REQUIRED no se presenta como causa confirmada. Preview AUTO_WHOLESALE propone WHOLESALE, promociones usan su tier y errores conocidos son específicos; fixtures equivalentes pasan. Falta reproducir/contrastar el caso original con evidencia operativa. La impresión física y pruebas de hosting/producción tampoco se certifican con este gate aislado.
+
+## Corrección — Imagen del combo en comprobante (2026-12-06)
+
+Reporte: al imprimir desde el detalle de venta, la fila agrupada del combo no mostraba su foto. Causa confirmada por inspección: SalePrintDocument pasaba src=null explícitamente para BUNDLE; groupCommercialHistory tampoco conservaba bundle.imageUrl en HistoryGroup, aunque ya existe en el snapshot recibido.
+
+Se agregó imageUrl a la proyección agrupada: para combos se usa la imagen histórica del snapshot, para productos la del detalle. SalePrintDocument usa esa URL y la misma clave para restablecer el estado de error si cambia la imagen. Se preserva PrintImage con carga eager, dimensiones y fallback existente; no se toma la foto de un componente como si fuera la del combo ni se consulta la definición actual. Históricos sin imagen/URL fallida siguen mostrando Sin imagen. Sin cambios de API/backend/DB, precios, totales o agrupación económica.
+
+Validación ejecutada: node --test scripts/sale-print.test.mjs scripts/commercial-pricing.test.mjs, **133/133 PASS**. Incluye tres regresiones nuevas: URL histórica del combo y alt correctos, una sola fila y entradas inmutables; snapshot imageUrl=null y ausente mantienen fallback sin usar fotos de componentes. ESLint acotado al helper/componente PASS; npm run build frontend PASS con las advertencias existentes de chunks/imports dinámicos. Diff --check y rutas documentales comprobados. No se ejecutó DB, navegador ni impresión física para esta corrección; render estático y build no prueban disponibilidad de una URL remota real.
+
+Se integró sobre el trabajo F2.2 ya existente, preservando los otros cambios. Sin commit/push/deploy. Commit sugerido: fix(sales): mostrar imagen histórica del combo en comprobantes.

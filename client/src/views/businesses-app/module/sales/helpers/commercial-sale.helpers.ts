@@ -1,15 +1,16 @@
 import { salePricingError } from "./wholesale-pricing.helpers";
-import Decimal from "decimal.js";
+import DecimalJs from "decimal.js";
+const Decimal=DecimalJs.clone({precision:60,rounding:DecimalJs.ROUND_HALF_UP});
 import { createIdempotencyKey } from "@/helpers/idempotency.helper";
-import type { CartItem, ProductWithStockResponse, SaleDetailResponse } from "../types";
+import type { CartItem, SaleSelectableProduct, SaleDetailResponse } from "../types";
 import type { BundleCartLine, CommercialIntent, CommercialCommit, CommercialHistoryLine, CommercialCostLine } from "../types/commercial";
 export const commercialIntents = (cart: CartItem[], bundles: BundleCartLine[]): CommercialIntent[] => [
     ...cart.map(p => ({ kind: "PRODUCT" as const, id: p.idProduct, quantity: p.quantity, mode: p.manualUnitPrice == null ? "AUTO" as const : "MANUAL" as const, ...(p.manualUnitPrice == null ? {} : { manualUnitPrice: p.manualUnitPrice }), discount: p.discountAmount })),
     ...bundles.map(b => ({ kind: "BUNDLE" as const, id: b.definition.idBundle, quantity: b.quantity, mode: "AUTO" as const, discount: 0 }))
 ];
-export const bundlePricingItems = (bundles: BundleCartLine[], products: ProductWithStockResponse[]) => bundles.flatMap(b => b.definition.components.map(c => { const p = products.find(p => p.idProduct === c.idProduct); return { priceWholesale: p?.priceWholesale ?? null, unitType: p?.unitType ?? "UNIT" as const, quantity: c.quantity * b.quantity }; }));
+export const bundlePricingItems = (bundles: BundleCartLine[], products: SaleSelectableProduct[]) => bundles.flatMap(b => b.definition.components.map(c => { const p = products.find(p => p.idProduct === c.idProduct); return { priceWholesale: p?.priceWholesale ?? null, unitType: p?.unitType ?? "UNIT" as const, quantity: new Decimal(c.quantity).mul(b.quantity).toNumber() }; }));
 export const commercialOrigins: Record<string, string> = { LEGACY: "Venta anterior", BASE: "Precio base", MANUAL: "Precio manual", PROMOTION: "Promoción", BUNDLE: "Combo" };
-const messages: Record<string, string> = { COMMERCIAL_REQUOTE_REQUIRED: "Cambió la cotización. Revisá los nuevos importes, composición y stock, y aceptá antes de confirmar.", COMMERCIAL_RETRY_REQUIRED: "La operación se revirtió. Podés reintentar el mismo intento de forma controlada.", IDEMPOTENCY_KEY_CONFLICT: "La clave corresponde a otra intención. Conservamos el intento: revisá el historial antes de continuar; no se generará otra clave.", BELOW_COST_CONFIRMATION_REQUIRED: "El costo cambió o la venta queda bajo costo. Se requiere aceptación explícita antes de un nuevo intento.", DISCOUNT_STACKING_FORBIDDEN: "Una promoción no admite descuento adicional. Retirá el descuento o elegí un precio manual explícito.", INVALID_PRICE_INTENT: "Revisá el modo y precio manual de las líneas.", BUNDLE_UNAVAILABLE: "El combo no está habilitado o vigente.", BUNDLE_COMPONENT_UNAVAILABLE: "Un componente del combo ya no está disponible.", BASE_PRICE_MISSING: "Falta un precio maestro para la condición elegida.", BUNDLE_PRICE_NOT_REPRESENTABLE: "El precio del combo no puede distribuirse exactamente. Revisá su definición.", EXPANDED_LINE_LIMIT: "El carrito supera las 100 líneas físicas. Reducí cantidades o combos.", LINE_ROUNDING_CONFLICT: "Los importes no son representables exactamente en centavos. Revisá cantidades y precios.", INSUFFICIENT_STOCK: "Stock insuficiente para la demanda conjunta.", WHOLESALE_MINIMUM_NOT_REACHED: "La demanda física no alcanza el mínimo mayorista. Revisá cliente, política y cantidades.", WHOLESALE_PRICE_MISSING: "Falta precio mayorista de un producto o componente.", WHOLESALE_CUSTOMER_REQUIRED: "Seleccioná un cliente para vender al por mayor.", WHOLESALE_DISABLED: "La política mayorista cambió. Actualizá los datos.", CASH_SESSION_NOT_OPEN: "La caja no está abierta. Actualizá la sesión de caja." };
+const messages: Record<string, string> = { MONEY_OVERFLOW:"El importe excede el máximo permitido de la venta.", DUPLICATE_INTENT:"Revisá las líneas duplicadas del carrito.", COMBO_CUSTOMER_REQUIRED:"Seleccioná un cliente para vender combos o quitalos del carrito.", COMMERCIAL_REQUOTE_REQUIRED: "Cambió la cotización. Revisá los nuevos importes, composición y stock, y aceptá antes de confirmar.", COMMERCIAL_RETRY_REQUIRED: "La operación se revirtió. Podés reintentar el mismo intento de forma controlada.", IDEMPOTENCY_KEY_CONFLICT: "La clave corresponde a otra intención. Conservamos el intento: revisá el historial antes de continuar; no se generará otra clave.", BELOW_COST_CONFIRMATION_REQUIRED: "El costo cambió o la venta queda bajo costo. Se requiere aceptación explícita antes de un nuevo intento.", DISCOUNT_STACKING_FORBIDDEN: "Una promoción no admite descuento adicional. Retirá el descuento o elegí un precio manual explícito.", INVALID_PRICE_INTENT: "Revisá el modo y precio manual de las líneas.", BUNDLE_UNAVAILABLE: "El combo no está habilitado o vigente.", BUNDLE_COMPONENT_UNAVAILABLE: "Un componente del combo ya no está disponible.", BASE_PRICE_MISSING: "Falta un precio maestro para la condición elegida.", BUNDLE_PRICE_NOT_REPRESENTABLE: "El precio del combo no puede distribuirse exactamente. Revisá su definición.", EXPANDED_LINE_LIMIT: "El carrito supera las 100 líneas físicas. Reducí cantidades o combos.", LINE_ROUNDING_CONFLICT: "Los importes no son representables exactamente en centavos. Revisá cantidades y precios.", INSUFFICIENT_STOCK: "Stock insuficiente para la demanda conjunta.", WHOLESALE_MINIMUM_NOT_REACHED: "La demanda física no alcanza el mínimo mayorista. Revisá cliente, política y cantidades.", WHOLESALE_PRICE_MISSING: "Falta precio mayorista de un producto o componente.", WHOLESALE_CUSTOMER_REQUIRED: "Seleccioná un cliente para vender al por mayor.", WHOLESALE_DISABLED: "La política mayorista cambió. Actualizá los datos.", CASH_SESSION_NOT_OPEN: "La caja no está abierta. Actualizá la sesión de caja." };
 export const commercialSaleFailure = (error: unknown) => { const e = error as {
     response?: {
         status: number;
@@ -30,6 +31,7 @@ export class CommercialAttempt {
     payload(): CommercialCommit { return JSON.parse(this.json) as CommercialCommit; }
 }
 export type HistoryGroup = {
+    imageUrl: string | null;
     key: string;
     name: string;
     quantity: number;
@@ -42,7 +44,7 @@ export const groupCommercialHistory = (items: SaleDetailResponse[], metadata: Co
     groups: HistoryGroup[];
     error: string | null;
 } => {
-    const fallback = () => items.map(p => ({ key: `physical:${p.idSaleDetail}`, name: p.productName, quantity: p.quantity, unitPrice: p.unitPrice, total: p.total, items: [p], origin: "LEGACY" }));
+    const fallback = () => items.map(p => ({ key: `physical:${p.idSaleDetail}`, name: p.productName, imageUrl:p.productImageUrl??null, quantity: p.quantity, unitPrice: p.unitPrice, total: p.total, items: [p], origin: "LEGACY" }));
     if (!metadata.length)
         return { groups: fallback(), error: null };
     const fail = () => ({ groups: fallback(), error: "No se pudo verificar la agrupación histórica. Se muestran los detalles físicos originales." });
@@ -54,7 +56,7 @@ export const groupCommercialHistory = (items: SaleDetailResponse[], metadata: Co
         if (!m || !Number.isFinite(m.total) || !Number.isFinite(m.unitPrice) || !["LEGACY","BASE","MANUAL","PROMOTION","BUNDLE"].includes(m.origin) || m.idProduct !== p.idProduct || m.quantity !== p.quantity || m.unitPrice !== p.unitPrice || !new Decimal(m.total).eq(p.total))
             return fail();
         if (m.origin !== "BUNDLE") {
-            groups.set(`physical:${p.idSaleDetail}`, { key: `physical:${p.idSaleDetail}`, name: p.productName, quantity: p.quantity, unitPrice: p.unitPrice, total: p.total, items: [p], origin: m.origin });
+            groups.set(`physical:${p.idSaleDetail}`, { key: `physical:${p.idSaleDetail}`, name: p.productName, imageUrl:p.productImageUrl??null, quantity: p.quantity, unitPrice: p.unitPrice, total: p.total, items: [p], origin: m.origin });
             continue;
         }
         const b = m.bundle;
@@ -67,7 +69,7 @@ export const groupCommercialHistory = (items: SaleDetailResponse[], metadata: Co
             g.items.push(p);
         }
         else
-            groups.set(key, { key, name: b.name, quantity: b.quantity, unitPrice: b.unitPrice, total: b.total, items: [p], origin: "BUNDLE" });
+            groups.set(key, { key, name: b.name, imageUrl:b.imageUrl??null, quantity: b.quantity, unitPrice: b.unitPrice, total: b.total, items: [p], origin: "BUNDLE" });
     }
     for (const g of groups.values()) {
         if (!g.items.reduce((a, p) => a.plus(p.total), new Decimal(0)).eq(g.total))

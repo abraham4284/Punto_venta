@@ -1,9 +1,8 @@
 import { saleCancellationError } from "../helpers/sale-cancellation.helpers";
-import { useCallback, useMemo, useRef, useState } from "react";
+import { useCallback, useRef, useState } from "react";
 import type { AxiosError } from "axios";
 import { cancelSale, getSaleByIdRequest } from "../api/sales.api";
 import type { ApiErrorResponse, SaleWithDetailsResponse } from "../types";
-import { Decimal } from "decimal.js";
 
 export const useSaleDetails = () => {
   const requestSequence=useRef(0);
@@ -57,18 +56,8 @@ export const useSaleDetails = () => {
     }
   }, []);
 
-  const grossSubtotal = useMemo(() => {
-    if (!sale) return 0;
-
-    return Number(
-      sale.items
-        .reduce((acc, item) => {
-          return acc.plus(new Decimal(item.unitPrice).mul(item.quantity));
-        }, new Decimal(0))
-        .toDecimalPlaces(2)
-        .toString(),
-    );
-  }, [sale]);
+  // Honor the stored economic header for both legacy and per-line rounded v2 sales.
+  const grossSubtotal=sale?.subtotal??0;
 
   const resetSaleDetails = useCallback(() => {
     requestSequence.current++;
