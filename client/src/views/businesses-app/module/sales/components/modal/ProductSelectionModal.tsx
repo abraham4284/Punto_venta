@@ -1,4 +1,4 @@
-import {matchingProducts,productResultKey} from "../../helpers/product-search.helper";
+import {matchingProducts,productResultKey,normalizeProductSearch} from "../../helpers/product-search.helper";
 import type {PosPage,PosProduct} from "../../types/commercial";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Minus, Plus, Search, X } from "lucide-react";
@@ -20,7 +20,6 @@ type Props = {
   requireWholesalePrice?: boolean;
   loading: boolean;
   onSearch?: (search:string,page?:number)=>unknown;
-  complete?:boolean;
   searchResults?:Map<string,{data?:PosPage<PosProduct>;pending:boolean;error:string|null;expires:number}>;
   onCancelSearch?:()=>void;
   onClose: () => void;
@@ -78,7 +77,7 @@ export const ProductSelectionModal = ({
   priceType,
   requireWholesalePrice = false,
   loading,
-  onSearch,searchResults,complete=false,onCancelSearch,
+  onSearch,searchResults,onCancelSearch,
   onClose,
   onConfirm,
 }: Props) => {
@@ -90,13 +89,14 @@ export const ProductSelectionModal = ({
   const [selectedIndex, setSelectedIndex] = useState(0);
 
   const result=searchResults?.get(productResultKey(search,page));
-  const fresh=result?.data&&result.expires>performance.now()?result.data:undefined;
-  const filteredProducts=useMemo(()=>matchingProducts(fresh?.items??(page===1?products:[]),search).slice(0,fresh?100:MAX_VISIBLE_PRODUCTS),[fresh,products,search,page]);
+  const useful=normalizeProductSearch(search).length>=MIN_SEARCH_LENGTH;
+  const fresh=useful&&result?.data&&result.expires>performance.now()?result.data:undefined;
+  const filteredProducts=useMemo(()=>useful?matchingProducts(fresh?.items??(page===1?products:[]),search).slice(0,fresh?100:MAX_VISIBLE_PRODUCTS):[],[useful,fresh,products,search,page]);
   const selectedProduct=filteredProducts[Math.min(selectedIndex,filteredProducts.length-1)];
-  const hasEnoughSearch=search.trim().length>=MIN_SEARCH_LENGTH||filteredProducts.some(p=>p.barcode?.trim().toLowerCase()===search.trim().toLowerCase());
-  const pending=!!onSearch&&!complete&&search.trim().length>=MIN_SEARCH_LENGTH&&!fresh&&!result?.error;
+  const hasEnoughSearch=useful;
+  const pending=!!onSearch&&useful&&!fresh&&!result?.error;
   const searchPage=fresh?.pagination;
-  useEffect(()=>{if(!isOpen||loading||complete||search.trim().length<MIN_SEARCH_LENGTH)return;const timer=setTimeout(()=>onSearch?.(search,page),280);return()=>clearTimeout(timer);},[isOpen,loading,complete,search,page,onSearch]);
+  useEffect(()=>{if(!isOpen||!useful)return;const timer=setTimeout(()=>onSearch?.(search,page),280);return()=>clearTimeout(timer);},[isOpen,useful,search,page,onSearch]);
   useEffect(()=>()=>onCancelSearch?.(),[isOpen,onCancelSearch]);
 
   useEffect(() => {
@@ -231,10 +231,10 @@ export const ProductSelectionModal = ({
         aria-modal="true"
         role="dialog"
         aria-labelledby="product-selection-title"
-        className="grid max-h-[88vh] w-full max-w-3xl gap-4 overflow-hidden rounded-xl bg-popover p-4 text-sm text-popover-foreground ring-1 ring-foreground/10 shadow-lg"
+        className="flex max-h-[calc(100dvh-2rem)] w-full max-w-3xl flex-col gap-4 overflow-hidden [@media(max-height:400px)]:gap-2 [@media(max-height:400px)]:p-2 [@media(max-height:280px)]:overflow-y-auto rounded-xl bg-popover p-4 text-sm text-popover-foreground ring-1 ring-foreground/10 shadow-lg"
         onMouseDown={(event) => event.stopPropagation()}
       >
-        <div className="flex items-center justify-between gap-3">
+        <div className="flex shrink-0 items-center justify-between gap-3">
           <h2
             id="product-selection-title"
             className="font-heading text-base leading-none font-medium"
@@ -246,7 +246,7 @@ export const ProductSelectionModal = ({
           </Button>
         </div>
 
-        <div className="relative">
+        <div className="relative shrink-0">
           <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
           <Input
             id="pos-product-search"
@@ -262,7 +262,7 @@ export const ProductSelectionModal = ({
           />
         </div>
 
-        <div className="max-h-[58vh] overflow-y-auto pr-2">
+        <div data-product-results className="min-h-0 flex-1 overflow-y-auto pr-2 [@media(max-height:280px)]:min-h-24 [@media(max-height:280px)]:shrink-0 [@media(max-height:280px)]:overflow-visible">
           {loading ? (
             <div className="py-12 text-center text-sm text-muted-foreground">
               Cargando productos...
@@ -279,7 +279,7 @@ export const ProductSelectionModal = ({
           ) : (
             <div className="space-y-3">
               <p className="text-xs text-muted-foreground">
-                {pending?"Resultados locales parciales · Buscando productos…":complete||fresh?"Resultados de la búsqueda actual.":"Resultados locales parciales."} Afina la
+                {pending?"Resultados locales parciales · Buscando productos…":fresh?"Resultados de la búsqueda actual.":"Resultados locales parciales."} Afina la
                 busqueda si no ves el producto.
               </p>
               <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
@@ -393,8 +393,8 @@ export const ProductSelectionModal = ({
         </div>
 
         {result?.error&&filteredProducts.length>0&&<div role="alert">{result.error}<Button onClick={()=>onSearch?.(search,page)}>Reintentar búsqueda</Button></div>}
-        {onSearch&&searchPage&&<nav className="flex justify-between gap-2 p-3"><Button type="button" variant="outline" disabled={searchPage.page<=1} onClick={()=>{onCancelSearch?.();setPage(searchPage.page-1);}}>Anterior</Button><span>Página {searchPage.page} de {searchPage.totalPages}</span><Button type="button" variant="outline" disabled={searchPage.page>=searchPage.totalPages} onClick={()=>{onCancelSearch?.();setPage(searchPage.page+1);}}>Siguiente</Button></nav>}
-        <div className="flex justify-end gap-2 border-t pt-4">
+        {onSearch&&useful&&searchPage&&searchPage.totalPages>1&&<nav className="flex shrink-0 justify-between gap-2 p-3"><Button type="button" variant="outline" disabled={searchPage.page<=1} onClick={()=>{onCancelSearch?.();setPage(searchPage.page-1);}}>Anterior</Button><span>Página {searchPage.page} de {searchPage.totalPages}</span><Button type="button" variant="outline" disabled={searchPage.page>=searchPage.totalPages} onClick={()=>{onCancelSearch?.();setPage(searchPage.page+1);}}>Siguiente</Button></nav>}
+        <div className="sticky bottom-0 z-10 flex shrink-0 justify-end gap-2 border-t bg-popover pt-3">
           <Button type="button" variant="outline" onClick={handleClose}>
             Cancelar
           </Button>

@@ -44,7 +44,7 @@ export function promotionPrice(product: Product, promo: Promotion, now: Date, pu
 export function bundlePrice(bundle: Bundle, products: Map<number, Product>, tier: Tier): number {
     if (bundle.mode === "AUTO_WHOLESALE" && tier !== "WHOLESALE")
         throw new CommercialError("WHOLESALE_REQUIRED");
-    const reference = bundle.mode === "AUTO_WHOLESALE" ? "WHOLESALE" : "RETAIL";
+    const reference = bundle.mode === "CUSTOM_PRICES" ? tier : bundle.mode === "AUTO_WHOLESALE" ? "WHOLESALE" : "RETAIL";
     let sum = new Decimal(0);
     for (const item of bundle.components) {
         const product = products.get(item.idProduct);
@@ -54,7 +54,7 @@ export function bundlePrice(bundle: Bundle, products: Map<number, Product>, tier
             basePrice(product, "WHOLESALE");
         sum = sum.plus(new Decimal(basePrice(product, reference)).mul(item.quantity));
     }
-    const price = bundle.mode === "FIXED_PRICE" ? bundle.fixedPrice : money(sum);
+    const price = bundle.mode === "CUSTOM_PRICES" ? (tier==="RETAIL"?bundle.retailPriceOverride:bundle.wholesalePriceOverride) ?? money(sum) : bundle.mode === "FIXED_PRICE" ? bundle.fixedPrice : money(sum);
     if (price == null || price <= 0)
         throw new CommercialError("BUNDLE_PRICE_INVALID");
     return price;
@@ -67,7 +67,7 @@ export function allocate(bundle: Bundle, count: number, products: Map<number, Pr
     unitPrice: number;
 }[] {
     const price = bundlePrice(bundle, products, tier), target = new Decimal(price).mul(count).mul(100);
-    const reference = bundle.mode === "AUTO_WHOLESALE" ? "WHOLESALE" : "RETAIL";
+    const reference = bundle.mode === "CUSTOM_PRICES" ? tier : bundle.mode === "AUTO_WHOLESALE" ? "WHOLESALE" : "RETAIL";
     const rows = [...bundle.components].sort(function byId(a, b) { return a.idProduct - b.idProduct; }).map(function weight(c) { const quantity = c.quantity * count; return { idProduct: c.idProduct, quantity, weight: new Decimal(basePrice(products.get(c.idProduct)!, reference)).mul(quantity), cents: new Decimal(0), remainder: new Decimal(0) }; });
     const sum = rows.reduce(function add(s, r) { return s.plus(r.weight); }, new Decimal(0));
     let assigned = new Decimal(0);
@@ -146,9 +146,13 @@ export function resolve(intents: Intent[], products: Map<number, Product>, promo
                     warnings.add("AUTO_RETAIL_ABOVE_WHOLESALE");
             }
             if(v2)breakdown.push({intentIndex:index,kind:"BUNDLE",id:intent.id,quantity:intent.quantity,unitPrice:price,baseUnitPrice:price,origin:"BUNDLE",promotionSavings:0,lineDiscountAmount:0,globalDiscountAmount:0,total:money(new Decimal(price).mul(intent.quantity))});
-            const snapshot = { ...b, groupKey: `${index}:${b.idBundle}`, quantity: intent.quantity, unitPrice: price, total: money(new Decimal(price).mul(intent.quantity)) };
+            const {idReferenceDeposit:_reference,...economicBundle}=b;
+            if(b.mode==='CUSTOM_PRICES'){
+                try{if(new Decimal(bundlePrice(b,products,'WHOLESALE')).gt(bundlePrice(b,products,'RETAIL')))warnings.add('RETAIL_BELOW_WHOLESALE');}catch{/* Missing tier remains ineligible; never invent a comparison. */}
+            }
+            const snapshot = { ...economicBundle, groupKey: `${index}:${b.idBundle}`, quantity: intent.quantity, unitPrice: price, total: money(new Decimal(price).mul(intent.quantity)) };
             for (const item of allocate(b, intent.quantity, products, tier))
-                lines.push({ ...item, discount: 0, total: money(new Decimal(item.unitPrice).mul(item.quantity)), commercialSnapshot: { origin: "BUNDLE", baseUnitPrice: basePrice(products.get(item.idProduct)!, b.mode === "AUTO_WHOLESALE" ? "WHOLESALE" : "RETAIL"), promotion: null, bundle: snapshot } });
+                lines.push({ ...item, discount: 0, total: money(new Decimal(item.unitPrice).mul(item.quantity)), commercialSnapshot: { origin: "BUNDLE", baseUnitPrice: basePrice(products.get(item.idProduct)!, b.mode === "CUSTOM_PRICES" ? tier : b.mode === "AUTO_WHOLESALE" ? "WHOLESALE" : "RETAIL"), promotion: null, bundle: snapshot } });
         }
     }
     if (lines.length > 100)
@@ -182,4 +186,12 @@ export function resolve(intents: Intent[], products: Map<number, Product>, promo
     if (money(subtotal.minus(discount)) !== money(lines.reduce(function sum(s, l) { return s.plus(l.total); }, new Decimal(0))))
         throw new CommercialError("LINE_ROUNDING_CONFLICT");
     return { ...(v2?{breakdown}:{}),lines, subtotal: money(subtotal), discountTotal: money(discount), total: money(subtotal.minus(discount)), warnings: [...warnings], demand: [...demand].sort(function byId(a, b) { return a[0] - b[0]; }).map(function output([idProduct, q]) { return { idProduct, quantity: q.toNumber() }; }) };
+}
+
+export function bundleFigures(bundle:Bundle,catalog:Map<number,Product>,wholesaleEnabled:boolean){
+ const cost=money(bundle.components.reduce((s,c)=>s.plus(new Decimal(catalog.get(c.idProduct)?.cost??0).mul(c.quantity)),new Decimal(0)));
+ const tier=(t:Tier)=>{try{if(t==='WHOLESALE'&&!wholesaleEnabled)throw new CommercialError('WHOLESALE_DISABLED');allocate(bundle,1,catalog,t);const original=money(bundle.components.reduce((s,c)=>s.plus(new Decimal(basePrice(catalog.get(c.idProduct)!,t)).mul(c.quantity)),new Decimal(0))),effectivePrice=bundlePrice(bundle,catalog,t);return {eligible:true,originalPrice:original,effectivePrice,savings:new Decimal(original).gt(effectivePrice)?money(new Decimal(original).minus(effectivePrice)):null,savingsPercentage:new Decimal(original).gt(effectivePrice)?money(new Decimal(original).minus(effectivePrice).div(original).mul(100)):null,reason:null,...financials(effectivePrice,cost)};}catch(e){return {eligible:false,originalPrice:null,effectivePrice:null,savings:null,savingsPercentage:null,reason:e instanceof CommercialError?e.code:'UNAVAILABLE',cost,grossProfit:null,marginPercentage:null,markupPercentage:null,warnings:[] as string[]};}};
+ const retail=tier('RETAIL'),wholesale=tier('WHOLESALE'),inverted=retail.eligible&&wholesale.eligible&&new Decimal(wholesale.effectivePrice!).gt(retail.effectivePrice!);
+ const commercialSavings=retail.eligible&&wholesale.eligible&&new Decimal(retail.effectivePrice!).gt(wholesale.effectivePrice!)?{amount:money(new Decimal(retail.effectivePrice!).minus(wholesale.effectivePrice!)),percentage:money(new Decimal(retail.effectivePrice!).minus(wholesale.effectivePrice!).div(retail.effectivePrice!).mul(100))}:null;
+ return {retail,wholesale,commercialSavings,warnings:inverted?['RETAIL_BELOW_WHOLESALE']:[]};
 }

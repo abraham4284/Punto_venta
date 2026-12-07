@@ -644,11 +644,10 @@ const CreateSaleContent = () => {
               products={products}
               onSearch={sales.catalog.searchProducts}
               searchResults={sales.catalog.productResults}
-              complete={sales.catalog.complete}
               onCancelSearch={sales.catalog.cancelProductSearch}
               priceType={priceType}
               requireWholesalePrice={pricing.requiresWholesalePrice}
-              loading={loadingProducts}
+              loading={false}
               onClose={() => setIsProductModalOpen(false)}
               onConfirm={(items) => {
                 if (!addToCart(items)) return;

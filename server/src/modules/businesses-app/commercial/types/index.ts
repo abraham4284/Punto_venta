@@ -35,7 +35,10 @@ export interface Bundle extends Window {
     slug: string;
     description: string | null;
     imageUrl: string | null;
-    mode: "AUTO_RETAIL" | "AUTO_WHOLESALE" | "FIXED_PRICE";
+    mode: "AUTO_RETAIL" | "AUTO_WHOLESALE" | "FIXED_PRICE" | "CUSTOM_PRICES";
+    idReferenceDeposit?: number | null;
+    retailPriceOverride?: number | null;
+    wholesalePriceOverride?: number | null;
     fixedPrice: number | null;
     revision: number;
     components: {

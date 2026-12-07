@@ -199,4 +199,6 @@ CALL sp_add_index_if_not_exists('sale_return_items', 'ix_return_item_detail', 'A
 CALL sp_add_index_if_not_exists('sale_refunds', 'uq_return_refund', 'ALTER TABLE `sale_refunds` ADD UNIQUE KEY `uq_return_refund` (`idBusiness`, `idSaleReturn`, `idSalePayment`)');
 CALL sp_add_index_if_not_exists('sale_refunds', 'ix_refund_payment', 'ALTER TABLE `sale_refunds` ADD KEY `ix_refund_payment` (`idBusiness`, `idSalePayment`)');
 
+CALL sp_add_index_if_not_exists('product_bundles', 'ix_bundle_reference_deposit', 'ALTER TABLE product_bundles ADD INDEX ix_bundle_reference_deposit (idBusiness,id_reference_deposit)');
+
 DROP PROCEDURE IF EXISTS sp_add_index_if_not_exists;
