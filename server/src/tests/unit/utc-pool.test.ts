@@ -33,7 +33,7 @@ describe("awaited UTC sessions, without a real database", function sessions() {
     const f = fixture(); let unblock!: () => void;
     f.connection.query.mockImplementationOnce(function pending() { f.log.push("INIT PENDING"); return new Promise(function promise(resolve) { unblock = function ready() { resolve([[], []]); }; }); });
     const request = f.pool.query("SELECT application");
-    await Promise.resolve(); await Promise.resolve();
+    await vi.waitFor(()=>expect(f.log).toEqual(["INIT PENDING"]));
     expect(f.log).toEqual(["INIT PENDING"]); expect(f.connection.release).not.toHaveBeenCalled();
     // The remaining default mock checks UTC; use a neutral application fake here.
     f.connection.query.mockImplementation(async function application(sql: string) { f.log.push(sql); return [[], []]; });

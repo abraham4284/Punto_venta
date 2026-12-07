@@ -467,8 +467,8 @@ const CreateSaleContent = () => {
       if(checkoutLockRef.current||isSaleCompleted)return;
       if(!unresolved){const q=sales.commercial.quote;if(!q||!q.canCommit||!paymentTotals.isBalanced||pricingBlockReason||commercialBlockReason||pricingRefreshFailed){toast.error(disabledReason??"Verificá precios, stock y pagos antes de confirmar.");return;}}
       checkoutLockRef.current=true;setCheckingCheckout(true);
-      try{const session=unresolved?currentSession:await refreshCurrentSession();if(!unresolved&&(!session||session.status!=="OPEN")){toast.error("Debes abrir una caja antes de registrar la venta.");return;}
-        const result=await submitSale(session?.idCashSession);if(!result.status){toast.error(result.message);if("refreshPricing" in result&&result.refreshPricing)await refreshPricingContext();if("reviewRequired" in result&&result.reviewRequired)setReviewOpen(true);}else {void getCustomers();}
+      try{const session=currentSession;if(!unresolved&&(!session||session.status!=="OPEN")){toast.error("Debes abrir una caja antes de registrar la venta.");return;}
+        const result=await submitSale(session?.idCashSession);if(!result.status){toast.error(result.message);if("refreshCash" in result&&result.refreshCash)await refreshCurrentSession();if("refreshPricing" in result&&result.refreshPricing)await refreshPricingContext();if("reviewRequired" in result&&result.reviewRequired)setReviewOpen(true);}else {void getCustomers();}
       }finally{checkoutLockRef.current=false;setCheckingCheckout(false);}return;
   },[isSaleCompleted,unresolved,sales.commercial,paymentTotals.isBalanced,pricingBlockReason,commercialBlockReason,pricingRefreshFailed,disabledReason,currentSession,refreshCurrentSession,submitSale,refreshPricingContext,getCustomers]);
 
@@ -635,7 +635,7 @@ const CreateSaleContent = () => {
 
             </fieldset>
             {unresolved&&<div role="alert" className="grid gap-3 rounded-lg border border-amber-500 p-4"><p>Resultado pendiente de resolución. No modifiques ni abandones esta venta. No hay recuperación después de cerrar la pestaña; la misma clave y cuerpo se conservan en memoria.</p><Button disabled={saving||checkingCheckout||conflict} onClick={()=>void handleSubmit()}>Reintentar exactamente la operación pendiente</Button>{canViewSales?<Button type="button" variant="outline" onClick={()=>window.open(saleHistoryPath,"_blank","noopener,noreferrer")}>Revisar historial en otra pestaña</Button>:<p>Consultá al encargado para revisar el historial antes de iniciar otra venta.</p>}</div>}
-            {isBundleOpen&&canBundles&&<CommercialBundleDialog sales={sales} onClose={()=>setBundleOpen(false)}/>}
+            {canBundles&&<CommercialBundleDialog open={isBundleOpen} sales={sales} onClose={()=>setBundleOpen(false)}/>}
             {isReviewOpen&&!unresolved&&<CommercialSaleReview sales={sales} disabled={saving||checkingCheckout} onClose={()=>setReviewOpen(false)} onConfirm={()=>{setReviewOpen(false);void handleSubmit();}}/>}
             <SearchProductModal
               isOpen={isProductModalOpen}

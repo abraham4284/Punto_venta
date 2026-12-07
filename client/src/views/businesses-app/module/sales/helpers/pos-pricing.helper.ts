@@ -38,3 +38,12 @@ export function posEconomicIdentity(q:CommercialQuote):string {
 }
 
 export const posPromotionPercent=(base:number,effective:number)=>base>0?money(new Decimal(base).minus(effective).div(base).mul(100)):0;
+
+/** Additional whole combos possible after all current physical demand, without reserving stock. */
+export function bundleResidualCapacity(bundle:PosBundle,cart:CartItem[],bundles:BundleCartLine[]):number{
+ const demand=new Map<number,DecimalJs>();const add=(id:number,q:DecimalJs.Value)=>demand.set(id,(demand.get(id)??new Decimal(0)).plus(q));
+ for(const p of cart)add(p.idProduct,p.quantity);for(const b of bundles)for(const c of b.definition.components)add(c.idProduct,new Decimal(c.quantity).mul(b.quantity));
+ if(!bundle.components.length)return 0;const existing=bundles.find(b=>b.definition.idBundle===bundle.idBundle);if(!existing&&cart.length+bundles.length>=100)return 0;let capacity=Decimal.max(new Decimal(1000000).minus(existing?.quantity??0),0);
+ for(const c of bundle.components){if(!c.product||!c.product.isActive||!Number.isSafeInteger(c.quantity)||c.quantity<=0)return 0;const residual=Decimal.max(new Decimal(c.product.stockQuantity).minus(demand.get(c.idProduct)??0),0).div(c.quantity).floor();capacity=Decimal.min(capacity,residual);}
+ return capacity.toNumber();
+}

@@ -30,4 +30,18 @@ describe("F1 shared Sales adapter", function adapter() {
         expect(mocks.query.mock.calls.some(function payment(c) { return c[0].startsWith("CALL sp_sale_payment_create"); })).toBe(false);
     });
     it("legacy and Order payloads keep the same procedure calls without metadata", async function legacy() { const legacy = data(); delete legacy.items[0].commercialSnapshot; await createSaleWithinTransaction({ query: mocks.query } as unknown as PoolConnection, { ...legacy, idOrder: 4 }); expect(mocks.query.mock.calls.some(function metadata(c) { return c[0].startsWith("INSERT INTO sale_commercial_lines"); })).toBe(false); expect(mocks.query.mock.calls[0][1][11]).toBe(4); });
+    it('batches snapshots after deterministic detail calls using actual noncontiguous returned IDs',async()=>{
+      const input=data();input.items=[{...input.items[0],idProduct:2},{...input.items[0],idProduct:1},{...input.items[0],idProduct:1}];const ids=[15,37,80];
+      mocks.query.mockImplementation(async(sql:string)=>{if(sql.startsWith('CALL sp_create_sale('))return [[[{idSale:9,alreadyProcessed:0}]]];if(sql.startsWith('CALL sp_create_sale_detail'))return [[[{idSaleDetail:ids.shift()}]]];return [[]];});
+      await createSaleWithinTransaction({query:mocks.query} as unknown as PoolConnection,input);
+      const details=mocks.query.mock.calls.filter(c=>String(c[0]).startsWith('CALL sp_create_sale_detail'));expect(details.map(c=>c[1][3])).toEqual([1,1,2]);
+      const snapshots=mocks.query.mock.calls.filter(c=>String(c[0]).startsWith('INSERT INTO sale_commercial_lines'));expect(snapshots).toHaveLength(1);expect([snapshots[0][1][1],snapshots[0][1][8],snapshots[0][1][15]]).toEqual([15,37,80]);
+    });
+
+    it('bounds snapshot batches to 50 rows without changing detail execution order',async()=>{
+      const input=data();input.items=Array.from({length:100},(_,i)=>({...input.items[0],idProduct:i+1}));input.subtotal=1000;input.total=1000;input.payments[0].amount=1000;let id=15;
+      mocks.query.mockImplementation(async(sql:string)=>{if(sql.startsWith('CALL sp_create_sale('))return [[[{idSale:9,alreadyProcessed:0}]]];if(sql.startsWith('CALL sp_create_sale_detail')){id+=7;return [[[{idSaleDetail:id}]]];}return [[]];});
+      await createSaleWithinTransaction({query:mocks.query} as unknown as PoolConnection,input);const snapshots=mocks.query.mock.calls.filter(c=>String(c[0]).startsWith('INSERT INTO sale_commercial_lines'));expect(snapshots).toHaveLength(2);expect(snapshots.map(c=>c[1].length)).toEqual([350,350]);expect(snapshots[1][1][1]).toBe(15+7*51);
+    });
+
 });

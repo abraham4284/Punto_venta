@@ -1,5 +1,13 @@
 # Estado vigente de Cajora
 
+## F2.3 Rendimiento transaccional y UX — 2026-12-06
+
+Sobre dev/d98e9e7 inicialmente limpio: instrumentación HTTP/driver sin datos sensibles, snapshots agrupados con IDs reales, notificaciones síncronas agrupadas con lectura bloqueada del stock actual y destinatarios únicos, reutilización del contexto transaccional y de la conexión de respuesta. El commit sigue siendo autoridad de caja; se elimina GET current redundante al cobrar y se refresca ante cierre confirmado. Sin cambios de economía v2, huellas v1/v2, SQL, permisos por defecto ni imagen histórica.
+
+Combos POS: caché por depósito/búsqueda/página, debounce mínimo2, deduplicación/cancelación, diálogo persistente A/B, capacidad residual compartida y cierre con foco. Administración: depósito antes de componentes, lectura privada con bundles.view + products.view, stock real/costo condicionado y borrador conservado al cambiar contexto; depósito no persistido en definición. Promociones conservan su selector.
+
+Frontend542/backend541 DB-free, ambos builds, lint frontend acotado y gate HTTP/MySQL/navegador32/32 aprobados en loopback/test autorizado. Repetición navegador31 PASS/1 perfil omitido. Muestra normal30 líneas: 266→60 llamadas driver, p50 HTTP89,90→38,67ms (n3, local). READY FOR QA, pendiente revisión del operador y latencia remota; no READY FOR PRODUCTION ni despliegue. Sin DDL/reset/migraciones ni conexión remota. [Evidencia, límites y rollback](f2-3-commercial-performance-validation.md). Los apartados siguientes conservan la historia anterior.
+
 Corrección posterior F2.2 (2026-12-06): el comprobante A4 ya toma la foto del snapshot del combo; antes se forzaba null y la agrupación descartaba imageUrl. Productos individuales conservan su foto; combos históricos sin foto mantienen fallback. Frontend únicamente, sin consultas nuevas ni cambios en importes/DB. [Verificación y límites](f2-commercial-pricing-frontend-validation.md#corrección--imagen-del-combo-en-comprobante-2026-12-06).
 
 ## F2.2 Nueva Venta unificada — 2026-12-06

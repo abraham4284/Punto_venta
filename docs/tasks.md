@@ -1,5 +1,8 @@
 # Roadmap operativo
 
+- [x] F2.3 rendimiento y UX comercial — snapshots por lotes, notificaciones agrupadas, contexto/lectura de respuesta reutilizados, trazas seguras, combos con caché y carrito persistente, depósito previo en administración. Frontend542/backend541 DB-free, builds/lint acotado, gate real32/32 y repetición navegador31 PASS/1 perfil omitido aprobados. Sin SQL/deploy/Git de escritura. [Evidencia y comparación](f2-3-commercial-performance-validation.md).
+- [ ] F2.3 promoción — revisión operativa QA y medición representativa Railway/Hostinger (objetivo orientativo habitual <3s/p95 <5s), decisión del operador y despliegue coordinado backend/frontend. Local no certifica producción; preview original Perfumería/Laly sigue sin status/code. Sin SQL que sincronizar.
+
 - [x] Comprobante de combos — imagen del snapshot histórico conservada en la agrupación y utilizada en A4; fallback sin foto, sin sustituirla por la de componentes. 133 pruebas de impresión/comercial, lint acotado y build aprobados. [Evidencia](f2-commercial-pricing-frontend-validation.md#corrección--imagen-del-combo-en-comprobante-2026-12-06).
 
 - [x] F2.2 Nueva Venta unificada — precarga privada ambos tiers, cálculo local Decimal.js, descuentos v2, combos con cliente y validación final/retry congelado. Frontend537/backend536 DB-free, builds/lint acotado y gate HTTP/MySQL+navegador27/27 aprobados en test autorizado; sin SQL/deploy/Git de escritura. [Evidencia y métricas](f2-commercial-pricing-frontend-validation.md#f22--pos-unificado-y-qa-real-2026-12-06).
