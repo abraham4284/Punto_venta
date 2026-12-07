@@ -1,5 +1,13 @@
 # Estado vigente de Cajora
 
+## F2.4 Buscador y confirmación directa — 2026-12-07
+
+Base dev/4713cff inicialmente limpia. Nueva Venta muestra coincidencias locales del texto actual con barcode exacto prioritario, páginas/cache contextual hasta24, entidades hasta600, TTL30s/frontera y remoto paginado cuando la cobertura es incompleta. Precarga, escáner y búsqueda tienen peticiones independientes; cancelación/errores tardíos no sustituyen resultados actuales. Selección explícita se conserva entre consultas; al cambiar depósito se revalida stock contextual, incluso0, sin Enter inválido.
+
+POST /sales/commercial agrega pricingVersion3 con expectedEconomy v1 estricto: proyección física/centavos, reglas, revisiones, composición, descuentos, disponibilidad y totales, sin costos ni firma pretendida. Resuelve una vez bajo locks y compara, preservando Sales, pago, caja, mayorista y replay previo. Revisión local explícita permite un POST normal sin quote/current previo; rechazo confirmado puede pedir quote excepcional y nueva aceptación. V1/v2 y Orders conservan contratos/huellas. POS recupera barcode en la lectura existente y verifica depósito una vez en la lectura consistente. Sin schema/procedure ni SQL que sincronizar.
+
+575 frontend/551 backend DB-free, builds/lint acotado y gate real38/38 aprobados. Búsqueda local36,01ms y revisión→éxito2105,51ms con2s HTTP simulados, una muestra de navegador; no hosting. Comparativa local n3 por caso: 1línea44→31 llamadas de confirmación; 3líneas46→33 (incluye quote anterior eliminado). READY FOR QA, pendiente revisión del operador y medición Railway/Hostinger ≤5s habitual/p95 con muestra suficiente. Sin commit/push/deploy ni conexión remota. [Contrato, evidencia y rollback](f2-4-commercial-performance-validation.md). Los apartados siguientes conservan evidencia histórica.
+
 ## F2.3 Rendimiento transaccional y UX — 2026-12-06
 
 Sobre dev/d98e9e7 inicialmente limpio: instrumentación HTTP/driver sin datos sensibles, snapshots agrupados con IDs reales, notificaciones síncronas agrupadas con lectura bloqueada del stock actual y destinatarios únicos, reutilización del contexto transaccional y de la conexión de respuesta. El commit sigue siendo autoridad de caja; se elimina GET current redundante al cobrar y se refresca ante cierre confirmado. Sin cambios de economía v2, huellas v1/v2, SQL, permisos por defecto ni imagen histórica.

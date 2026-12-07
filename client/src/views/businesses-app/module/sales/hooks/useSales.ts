@@ -1,8 +1,9 @@
+import {directExpectation} from "../helpers/direct-expectation";
 import { createSaleFormSchema } from "../validations/sales.validations";
 import { z } from "zod";
 import { useExplicitPosQuote } from "./useExplicitPosQuote";
 import {usePosCatalog} from "./usePosCatalog";
-import {projectPos,posEconomicIdentity} from "../helpers/pos-pricing.helper";
+import {projectPos} from "../helpers/pos-pricing.helper";
 import { commitCommercialRequest } from "../api/commercial-sales.api";
 import { bundlePricingItems,CommercialAttempt,commercialSaleFailure } from "../helpers/commercial-sale.helpers";
 import { useAuthStore } from "../../auth/store/auth.store";
@@ -136,7 +137,7 @@ export const useSales = ({ business, customers }: { business: BusinessResponse |
   const scope=`${auth?.idBusiness}:${auth?.idUser}:${[...(auth?.permissions??[])].sort().join(",")}`;
   const selectedIds=useMemo(()=>[...new Set([...cartDraft.map(p=>p.idProduct),...bundleDraft.flatMap(b=>b.definition.components.map(c=>c.idProduct))])],[cartDraft,bundleDraft]);
   const selectedBundleIds=useMemo(()=>bundleDraft.map(b=>b.definition.idBundle),[bundleDraft]);
-  const catalog=usePosCatalog(header.idDeposit,selectedIds,selectedBundleIds,auth?.role==="OWNER"||!!auth?.permissions.includes("bundles.view"),saving||unresolved||isOpenSuccessModal);
+  const catalog=usePosCatalog(header.idDeposit,selectedIds,selectedBundleIds,auth?.role==="OWNER"||!!auth?.permissions.includes("bundles.view"),saving||unresolved||isOpenSuccessModal,scope);
   const products=catalog.products,loadingProducts=catalog.loading;
   const bundles=useMemo(()=>bundleDraft.map(b=>({...b,definition:catalog.bundleCache.find(d=>d.idBundle===b.definition.idBundle)??b.definition})),[bundleDraft,catalog.bundleCache]);
   const selectedCustomer = customers.find((customer) => customer.idCustomer === header.idCustomer) ?? null;
@@ -478,13 +479,8 @@ export const useSales = ({ business, customers }: { business: BusinessResponse |
       if(!attempt.current){
         if(!quoteInput||pricingBlockReason||!feeValid||Object.keys(manualPriceErrors).length)throw new Error("Contexto inválido");
         if((needsBelowCost||commercial.quote?.warnings.includes("BELOW_COST"))&&!acceptBelowCost)throw new Error("Aceptá explícitamente la advertencia de bajo costo.");
-        let latest:CommercialQuote|null=commercial.serverQuote;
-        if(!latest||!commercial.isAccepted(latest)){
-          latest=await commercial.refresh();
-          if(!latest||!latest.canCommit||!projection.quote||posEconomicIdentity(latest)!==posEconomicIdentity(projection.quote)||latest.warnings.includes("BELOW_COST")){
-            setError("Revisá los precios, componentes, stock y pagos actualizados antes de confirmar.");return {status:false,message:"Revisá y aceptá la validación del servidor.",reviewRequired:true};
-          }
-        }
+        const latest:CommercialQuote|null=commercial.quote;
+        if(!latest||!commercial.isAccepted(latest)){return {status:false,message:"Revisá la venta y los pagos antes de confirmar.",reviewRequired:true};}
         if(!latest)throw new Error("No se pudo validar la venta.");
         if(latest.pricingType!==pricing.effectivePricingType){setPricingNeedsRefresh(true);commercial.invalidate();return {status:false,message:"Cambió la condición comercial. Actualizá política, cliente y precios antes de confirmar.",refreshPricing:true};}
         const meta=checkoutMeta();
@@ -493,7 +489,7 @@ export const useSales = ({ business, customers }: { business: BusinessResponse |
         const paid=chosen.map(p=>({idPaymentMethod:Number(p.idPaymentMethod),amount:chosen.length===1&&!p.amount.trim()?latest.total:Number(p.amount.replace(",",".")),status:delivery.enabled?p.status:"CONFIRMED" as const,reference:p.reference.trim()||null,observation:p.observation.trim()||null}));
         if(paid.some(p=>!Number.isFinite(p.amount)||p.amount<=0||new Decimal(p.amount).decimalPlaces()>2)||!paid.reduce((a,p)=>a.plus(p.amount),new Decimal(0)).eq(latest.total))throw new Error("Los pagos deben coincidir exactamente con la cotización.");
         createSaleFormSchema.parse({idDeposit:quoteInput.idDeposit,idCustomer:quoteInput.idCustomer,idCashSession:Number(cashSessionId??header.idCashSession),items:latest.lines.map(l=>({...l,unitType:products.find(p=>p.idProduct===l.idProduct)?.unitType??"UNIT",stockQuantity:latest.availability.find(a=>a.idProduct===l.idProduct)?.availableQuantity??0})),payments:paid,delivery});
-        const body:CommercialCommit={...quoteInput,idCashSession:Number(cashSessionId??header.idCashSession),expectedSignature:latest.signature,expectedTotal:latest.total,acceptBelowCost,payments:paid,delivery:meta.delivery,observation:meta.observation};
+        const body:CommercialCommit={...quoteInput,pricingVersion:3,idCashSession:Number(cashSessionId??header.idCashSession),expectedEconomy:directExpectation(latest,quoteInput.deliveryFee),expectedTotal:latest.total,acceptBelowCost,payments:paid,delivery:meta.delivery,observation:meta.observation};
         attempt.current=new CommercialAttempt(body);
       }
       setCommercialCommitting(true);
@@ -506,8 +502,8 @@ export const useSales = ({ business, customers }: { business: BusinessResponse |
       if(e instanceof Error&&!("response" in e)&&!attempt.current){setError(e.message);return {status:false,message:e.message};}
       const f=commercialSaleFailure(e);setError(f.message);setFieldErrors(f.fields);
       if(f.uncertain||f.code==="IDEMPOTENCY_KEY_CONFLICT"||f.code==="COMMERCIAL_RETRY_REQUIRED"){setUnresolved(true);setConflict(f.code==="IDEMPOTENCY_KEY_CONFLICT");}
-      else{attempt.current=null;setUnresolved(false);if(f.code==="BELOW_COST_CONFIRMATION_REQUIRED"){setNeedsBelowCost(true);setAcceptBelowCost(false);}if(f.code==="COMMERCIAL_REQUOTE_REQUIRED"){commercial.invalidate();}}
-      return {status:false,message:f.message,refreshCash:f.code==="OPEN_CASH_SESSION_REQUIRED",refreshPricing:f.code.startsWith("WHOLESALE_"),reviewRequired:f.code==="COMMERCIAL_REQUOTE_REQUIRED"||f.code==="BELOW_COST_CONFIRMATION_REQUIRED"};
+      else{attempt.current=null;setUnresolved(false);if(f.code==="BELOW_COST_CONFIRMATION_REQUIRED"){setNeedsBelowCost(true);setAcceptBelowCost(false);}if(f.code==="COMMERCIAL_REQUOTE_REQUIRED"||f.code==="COMMERCIAL_EXPECTATION_CHANGED"||f.code==="BELOW_COST_CONFIRMATION_REQUIRED"){commercial.invalidate();await commercial.refresh();}}
+      return {status:false,message:f.message,refreshCash:f.code==="OPEN_CASH_SESSION_REQUIRED",refreshPricing:f.code.startsWith("WHOLESALE_"),reviewRequired:f.code==="COMMERCIAL_REQUOTE_REQUIRED"||f.code==="COMMERCIAL_EXPECTATION_CHANGED"||f.code==="BELOW_COST_CONFIRMATION_REQUIRED"};
     }finally{submitLockRef.current=false;setSaving(false);setCommercialCommitting(false);}
   };
   const submitSale=submitCommercial;

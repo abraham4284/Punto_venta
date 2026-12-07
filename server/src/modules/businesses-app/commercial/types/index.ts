@@ -3,6 +3,7 @@ export type Tier = "RETAIL" | "WHOLESALE";
 export interface Product {
     idProduct: number;
     name: string;
+    barcode?: string | null;
     slug: string;
     imageUrl: string | null;
     retail: number;

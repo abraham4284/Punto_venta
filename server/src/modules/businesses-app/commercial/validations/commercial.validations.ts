@@ -53,7 +53,16 @@ export const quoteSchema=z.union([quoteV2Schema,quoteV1Schema]);
 const commitExtra={ idCashSession: createSaleSchema.shape.idCashSession, expectedSignature: z.string().regex(/^[a-f0-9]{64}$/), expectedTotal: cash, acceptBelowCost: z.boolean().default(false), payments: createSaleSchema.shape.payments, delivery: createSaleSchema.shape.delivery, observation: createSaleSchema.shape.observation };
 export const commitV1Schema=z.object({...quoteShape,...commitExtra}).strict();
 export const commitV2Schema=z.object({...v2Shape,...commitExtra}).strict();
-export const commitSchema=z.union([commitV2Schema,commitV1Schema]);
+// Direct commit expectation is data from the operator, never a server signature.
+const quantity=z.number().finite().nonnegative().max(1000000000000).multipleOf(0.01);
+const component=z.object({idProduct:idSchema,quantity:z.number().int().positive().max(1000000)}).strict();
+const rule=z.object({idPromotion:idSchema,revision:idSchema,tier:z.enum(["RETAIL","WHOLESALE"]),mode:z.enum(["FIXED_PRICE","PERCENTAGE"]),value:cash}).strict();
+const group=z.object({idBundle:idSchema,revision:idSchema,mode:z.enum(["AUTO_RETAIL","AUTO_WHOLESALE","FIXED_PRICE"]),fixedPrice:cash.nullable(),groupKey:z.string().max(40),quantity,unitPrice:cash,total:cash,components:z.array(component).min(1).max(30)}).strict();
+const breakdown=z.object({intentIndex:z.number().int().min(0).max(99),kind:z.enum(["PRODUCT","BUNDLE"]),id:idSchema,quantity,unitPrice:cash,baseUnitPrice:cash,origin:z.enum(["BASE","MANUAL","PROMOTION","BUNDLE"]),promotionSavings:cash,lineDiscountAmount:cash,globalDiscountAmount:cash,total:cash}).strict();
+export const expectationSchema=z.object({version:z.literal(1),pricingType:z.enum(["RETAIL","WHOLESALE"]),breakdown:z.array(breakdown).min(1).max(100),lines:z.array(z.object({idProduct:idSchema,quantity,unitPrice:cash,discount:cash,total:cash,origin:z.enum(["BASE","MANUAL","PROMOTION","BUNDLE"]),baseUnitPrice:cash,promotion:rule.nullable(),bundle:group.nullable()}).strict()).min(1).max(100),availability:z.array(z.object({idProduct:idSchema,quantity,availableQuantity:z.number().finite().max(1000000000000).min(-1000000000000)}).strict()).min(1).max(100),subtotal:cash,discountTotal:cash,deliveryFee:cash,total:cash,canCommit:z.boolean()}).strict();
+const directExtra={idCashSession:commitExtra.idCashSession,expectedTotal:commitExtra.expectedTotal,acceptBelowCost:commitExtra.acceptBelowCost,payments:commitExtra.payments,delivery:commitExtra.delivery,observation:commitExtra.observation};
+export const commitV3Schema=z.object({...v2Shape,...directExtra,pricingVersion:z.literal(3),expectedEconomy:expectationSchema}).strict();
+export const commitSchema=z.union([commitV3Schema,commitV2Schema,commitV1Schema]);
 export type QuoteInput = z.infer<typeof quoteSchema>;
 export type CommitInput = z.infer<typeof commitSchema>;
 export type PromotionInput = z.infer<typeof promotionSchema>;

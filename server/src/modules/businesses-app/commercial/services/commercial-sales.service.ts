@@ -1,3 +1,4 @@
+import {directExpectation} from "../helpers/direct-expectation.js";
 import {timed,timingReplay} from "@/helpers/commercial-timing.helper.js";
 import {performance} from "node:perf_hooks";
 import {posTier} from "../helpers/pos-pricing.js";
@@ -36,6 +37,7 @@ export function digest(value: unknown): string {
   return createHash("sha256").update(JSON.stringify(value)).digest("hex");
 }
 export function intentFingerprint(input: CommitInput): string {
+  if("pricingVersion" in input&&input.pricingVersion===3)return digest({pricingVersion:3,intent:intentFingerprint({...input,pricingVersion:2,expectedSignature:"0".repeat(64)}),expectedEconomy:input.expectedEconomy});
   if("pricingVersion" in input)return digest({pricingVersion:2,idDeposit:input.idDeposit,idCustomer:input.idCustomer,pricingType:input.pricingType,globalDiscountPercent:input.globalDiscountPercent,items:input.items.map(i=>({kind:i.kind,id:i.id,quantity:i.quantity,mode:i.mode,manualUnitPrice:i.manualUnitPrice??null,lineDiscountPercent:i.lineDiscountPercent})),deliveryFee:input.deliveryFee,idCashSession:input.idCashSession,expectedTotal:input.expectedTotal,acceptBelowCost:input.acceptBelowCost,payments:input.payments,delivery:input.delivery??null,observation:input.observation??null});
   // Explicit ordered shape: no clock, current costs, quote signature or dynamic config.
   return digest({
@@ -64,7 +66,7 @@ export function intentFingerprint(input: CommitInput): string {
 async function context(
   db: PoolConnection,
   business: number,
-  input: QuoteInput,
+  input: QuoteInput | CommitInput,
   cashSession?: number,
 ) {
   if (cashSession != null) {
@@ -98,7 +100,7 @@ async function prepare(
   db: PoolConnection,
   business: number,
   actor: number,
-  input: QuoteInput,
+  input: QuoteInput | CommitInput,
   now: Date,
   lock=true,
   resolvedContext?:Awaited<ReturnType<typeof context>>,
@@ -289,13 +291,12 @@ export async function commitCommercial(
         throw new CommercialError("COMMERCIAL_REQUOTE_REQUIRED", 409);
       throw error;
     }
-    if (
-      ("pricingVersion" in input&&quote.pricingType!==input.pricingType)||
-      quote.signature !== input.expectedSignature ||
-      quote.total !== input.expectedTotal ||
-      !quote.canCommit
-    )
-      throw new CommercialError("COMMERCIAL_REQUOTE_REQUIRED", 409);
+    const direct="pricingVersion" in input&&input.pricingVersion===3;
+    const expectationMatches=direct
+      ? JSON.stringify(directExpectation(quote,input.deliveryFee))===JSON.stringify(input.expectedEconomy)
+      : "expectedSignature" in input&&quote.signature===input.expectedSignature;
+    if (("pricingVersion" in input&&quote.pricingType!==input.pricingType)||!expectationMatches||quote.total!==input.expectedTotal||!quote.canCommit)
+      throw new CommercialError(direct?"COMMERCIAL_EXPECTATION_CHANGED":"COMMERCIAL_REQUOTE_REQUIRED",409);
     if (quote.warnings.includes("BELOW_COST") && !input.acceptBelowCost)
       throw new CommercialError("BELOW_COST_CONFIRMATION_REQUIRED", 409);
     const data = ("pricingVersion" in input?createCommercialSaleV2Schema:createSaleSchema).parse({

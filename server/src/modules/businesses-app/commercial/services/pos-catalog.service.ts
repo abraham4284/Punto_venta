@@ -20,12 +20,11 @@ export const posCatalog=async(business:number,kind:"products"|"bundles",filter:z
  const args=kind==='products'?[business,f.search,f.search,f.search,...(f.ids?[f.ids]:[])]:[business,date,date,f.search,f.search,...(f.ids?[f.ids]:[])];
  const [count]=await rows(db,`SELECT COUNT(*) AS n ${predicate}`,args);
  const field=kind==='products'?'idProduct':'idBundle';
- const page=await rows(db,`SELECT p.${field} ${predicate} ORDER BY p.name,p.${field} LIMIT ? OFFSET ?`,[...args,f.limit,(f.page-1)*f.limit]);
+ const page=await rows(db,`SELECT p.${field} ${predicate} ORDER BY ${kind==='products'?"(p.barcode=? AND ?<>'') DESC,":""} p.name,p.${field} LIMIT ? OFFSET ?`,[...args,...(kind==='products'?[f.search,f.search]:[]),f.limit,(f.page-1)*f.limit]);
  const definitions=kind==='bundles'?await bundles(db,business,page.map(r=>Number(r.idBundle))):new Map<number,Bundle>();
  const ids=kind==='products'?page.map(r=>Number(r.idProduct)):[...new Set([...definitions.values()].flatMap(b=>b.components.map((c:{idProduct:number})=>c.idProduct)))];
- const catalog=await products(db,business,ids),offers=await promotions(db,business,ids),stocks=await stock(db,business,f.idDeposit,ids);
- const barcodes=ids.length?await rows(db,'SELECT idProduct,barcode FROM products WHERE idBusiness=? AND idProduct IN (?)',[business,ids]):[];
- const dto=(p:Product)=>posProduct(p,barcodes.find(r=>Number(r.idProduct)===p.idProduct)?.barcode??null,stocks.get(p.idProduct)??0,offers,f.idDeposit,now);
+ const catalog=await products(db,business,ids),offers=await promotions(db,business,ids),stocks=await stock(db,business,f.idDeposit,ids,false,true);
+ const dto=(p:Product)=>posProduct(p,p.barcode??null,stocks.get(p.idProduct)??0,offers,f.idDeposit,now);
  const items=kind==='products'?page.map(r=>catalog.get(Number(r.idProduct))).filter((p):p is Product=>!!p).map(dto):page.map(r=>definitions.get(Number(r.idBundle))).filter((b):b is Bundle=>!!b).map(b=>{
  const tier=(t:Tier)=>{try{allocate(b,1,catalog,t);return {eligible:true,effectivePrice:bundlePrice(b,catalog,t),reason:null};}catch(e){return {eligible:false,effectivePrice:null,reason:e instanceof CommercialError?e.code:'UNAVAILABLE'};}};
  return {...b,prices:{retail:tier('RETAIL'),wholesale:tier('WHOLESALE')},components:b.components.map((c:{idProduct:number;quantity:number})=>({idProduct:c.idProduct,quantity:c.quantity,product:catalog.get(c.idProduct)?dto(catalog.get(c.idProduct)!):null})),capacity:bundleCapacity(b,catalog,stocks),asOf:now.toISOString(),nextPriceChangeAt:boundary([b],now)};});

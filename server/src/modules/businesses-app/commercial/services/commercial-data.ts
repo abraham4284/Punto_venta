@@ -13,7 +13,7 @@ function iso(value: unknown): string | null {
     return value.toISOString();
 }
 function window(row: RowDataPacket): Window { return { enabled: !!row.enabled, published: !!row.published, startsAt: iso(row.starts_at), endsAt: iso(row.ends_at), showCountdown: !!row.show_countdown }; }
-export function product(row: RowDataPacket): Product { return { idProduct: Number(row.idProduct), name: row.name, slug: row.slug, imageUrl: row.image_url, retail: Number(row.price_sale), wholesale: row.price_wholesale == null ? null : Number(row.price_wholesale), cost: Number(row.price_cost), unitType: row.unit_type, saleMode: row.sale_mode, active: !!row.is_active, categoryActive: !!row.category_active }; }
+export function product(row: RowDataPacket): Product { return { idProduct: Number(row.idProduct), name: row.name, slug: row.slug, barcode:row.barcode??null, imageUrl: row.image_url, retail: Number(row.price_sale), wholesale: row.price_wholesale == null ? null : Number(row.price_wholesale), cost: Number(row.price_cost), unitType: row.unit_type, saleMode: row.sale_mode, active: !!row.is_active, categoryActive: !!row.category_active }; }
 export function promotion(row: RowDataPacket): Promotion { return { ...window(row), idPromotion: Number(row.idPromotion), idProduct: Number(row.idProduct), tier: row.tier, mode: row.mode, value: Number(row.value), revision: Number(row.revision) }; }
 export function bundle(row: RowDataPacket, components: RowDataPacket[]): Bundle { return { ...window(row), idBundle: Number(row.idBundle), name: row.name, slug: row.slug, description: row.description, imageUrl: row.image_url, mode: row.mode, fixedPrice: row.fixed_price == null ? null : Number(row.fixed_price), revision: Number(row.revision), components: components.filter(function same(c) { return Number(c.idBundle) === Number(row.idBundle); }).map(function item(c) { return { idProduct: Number(c.idProduct), quantity: Number(c.quantity) }; }) }; }
 export async function products(db: Db, business: number, ids: number[], lock = false): Promise<Map<number, Product>> {
@@ -36,8 +36,8 @@ export async function bundles(db: Db, business: number, ids: number[], lock = fa
     const components = await rows(db, `SELECT idBundle,idProduct,quantity FROM product_bundle_items WHERE idBusiness=? AND idBundle IN (?) ORDER BY idBundle,idProduct ${lock ? "FOR UPDATE" : ""}`, [business, ids]);
     return new Map(found.map(function map(r) { const b = bundle(r, components); return [b.idBundle, b]; }));
 }
-export async function stock(db: Db, business: number, deposit: number, ids: number[], lock = false): Promise<Map<number, number>> {
-    const deposits = await rows(db, `SELECT idDeposit FROM deposits WHERE idBusiness=? AND idDeposit=? AND is_active=1 ${lock ? "LOCK IN SHARE MODE" : ""}`, [business, deposit]);
+export async function stock(db: Db, business: number, deposit: number, ids: number[], lock = false, validatedDeposit = false): Promise<Map<number, number>> {
+    const deposits = validatedDeposit?[{idDeposit:deposit}]:await rows(db, `SELECT idDeposit FROM deposits WHERE idBusiness=? AND idDeposit=? AND is_active=1 ${lock ? "LOCK IN SHARE MODE" : ""}`, [business, deposit]);
     if (!deposits.length)
         throw new CommercialError("DEPOSIT_UNAVAILABLE");
     if (!ids.length)
