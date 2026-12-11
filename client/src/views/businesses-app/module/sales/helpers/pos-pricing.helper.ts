@@ -58,3 +58,8 @@ export function bundleResidualCapacity(bundle:PosBundle,cart:CartItem[],bundles:
  for(const c of bundle.components){if(!c.product||!c.product.isActive||!Number.isSafeInteger(c.quantity)||c.quantity<=0)return 0;const residual=Decimal.max(new Decimal(c.product.stockQuantity).minus(demand.get(c.idProduct)??0),0).div(c.quantity).floor();capacity=Decimal.min(capacity,residual);}
  return capacity.toNumber();
 }
+
+export const productResidualStock=(product:Pick<PosProduct,'idProduct'|'stockQuantity'>,cart:CartItem[],bundles:BundleCartLine[])=>{
+ const demand=bundles.reduce((sum,b)=>sum.plus(b.definition.components.reduce((n,c)=>c.idProduct===product.idProduct?n.plus(new Decimal(c.quantity).mul(b.quantity)):n,new Decimal(0))),new Decimal(cart.find(p=>p.idProduct===product.idProduct)?.quantity??0));
+ return Decimal.max(0,new Decimal(product.stockQuantity).minus(demand)).toNumber();
+};

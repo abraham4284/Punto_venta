@@ -103,3 +103,5 @@ export type PosPrice={basePrice:number|null;effectivePrice:number|null;offer:imp
 export type PosProduct=import("./index").SaleSelectableProduct & {idDeposit:number;saleMode:string;prices:{retail:PosPrice;wholesale:PosPrice};asOf:string;nextPriceChangeAt:string|null};
 export type PosBundle=Omit<BundleDefinition,"components"> & {prices:{retail:{eligible:boolean;effectivePrice:number|null;reason:string|null};wholesale:{eligible:boolean;effectivePrice:number|null;reason:string|null}};components:(BundleDefinition["components"][number]&{product:PosProduct|null})[];capacity:number;asOf:string;nextPriceChangeAt:string|null};
 export type PosPage<T>={items:T[];pagination:{page:number;limit:number;totalRecords:number;totalPages:number};hasActiveBundles?:boolean;asOf:string;nextPriceChangeAt:string|null};
+
+export type PosBarcodeResult={asOf:string;nextPriceChangeAt:string|null}&({found:true;product:PosProduct}|{found:false;product:null});

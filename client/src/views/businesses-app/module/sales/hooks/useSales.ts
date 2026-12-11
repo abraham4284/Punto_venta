@@ -3,7 +3,7 @@ import { createSaleFormSchema } from "../validations/sales.validations";
 import { z } from "zod";
 import { useExplicitPosQuote } from "./useExplicitPosQuote";
 import {usePosCatalog} from "./usePosCatalog";
-import {projectPos} from "../helpers/pos-pricing.helper";
+import {productResidualStock,projectPos} from "../helpers/pos-pricing.helper";
 import { commitCommercialRequest } from "../api/commercial-sales.api";
 import { bundlePricingItems,CommercialAttempt,commercialSaleFailure } from "../helpers/commercial-sale.helpers";
 import { useAuthStore } from "../../auth/store/auth.store";
@@ -107,6 +107,7 @@ export const useSales = ({ business, customers }: { business: BusinessResponse |
   const [payments, setPayments] = useState<SalePaymentInput[]>([
     createPaymentInput(),
   ]);
+  const [draftEpoch,setDraftEpoch]=useState(0);
   const [cartDraft, setCart] = useState<CartItem[]>([]);
   const [cartPricingType, setCartPricingType] = useState<SalePricingType>("RETAIL");
   const [unitPriceDrafts, setUnitPriceDrafts] = useState<Record<number, string>>({});
@@ -291,16 +292,16 @@ export const useSales = ({ business, customers }: { business: BusinessResponse |
     });
   }, []);
 
+  const invalidateProducts=catalog.invalidateProducts;
   const clearCart = useCallback(() => {
     if(submitLockRef.current||attempt.current)return;
+    setDraftEpoch(v=>v+1);invalidateProducts();
     setCart([]);setBundles([]);setUnitPriceDrafts({});setDeliveryFee("0");setAcceptBelowCost(false);setNeedsBelowCost(false);
     setHeader(h=>({...h,discountPercent:0}));setPayments(p=>p.map(row=>({...row,amount:"",reference:"",observation:""})));setError(null);setFieldErrors({});setDraftErrors({});
-  }, []);
-  // Removing the last line performs the same complete draft reset as Vaciar.
-  const [wasEmpty,setWasEmpty]=useState(true);
-  if(empty!==wasEmpty){setWasEmpty(empty);if(empty&&!attempt.current)clearCart();}
+  }, [invalidateProducts]);
   const resetSaleState = () => {
     if(submitLockRef.current||attempt.current)return;
+    setDraftEpoch(v=>v+1);invalidateProducts();
     commercialCompleted.current=false;setBundles([]);setDeliveryFee("0");setAcceptBelowCost(false);setNeedsBelowCost(false);
     submitLockRef.current = false;
     setSaleLifecycle("DRAFT");
@@ -333,6 +334,9 @@ export const useSales = ({ business, customers }: { business: BusinessResponse |
       setError("Este cliente requiere productos con precio mayorista. No se agregó ningún producto de la selección.");
       return false;
     }
+    if(items.some(({product,quantity})=>!Number.isFinite(quantity)||quantity<=0||new Decimal(quantity).gt(productResidualStock(product,cart,bundles))||new Decimal(cart.find(p=>p.idProduct===product.idProduct)?.quantity??0).plus(quantity).gt(1000000))){
+      setError("No hay stock residual suficiente o la cantidad supera el límite. No se agregó la selección.");return false;
+    }
     catalog.rememberProducts(items.flatMap(({product})=>"prices" in product?[product as PosProduct]:[]));
     setCart((current) => {
       const nextCart = [...current];
@@ -343,7 +347,7 @@ export const useSales = ({ business, customers }: { business: BusinessResponse |
         );
 
         if (existingIndex >= 0) {
-          const currentItem = nextCart[existingIndex];
+          const currentItem = {...nextCart[existingIndex],stockQuantity:product.stockQuantity,priceSale:product.priceSale,priceWholesale:product.priceWholesale};
           const nextQuantity = normalizeSaleQuantity(
             currentItem.quantity + quantity,
             currentItem,
@@ -389,8 +393,20 @@ export const useSales = ({ business, customers }: { business: BusinessResponse |
     return true;
   };
 
+  const addScannedProduct=(product:PosProduct):string|null=>{
+    if(submitLockRef.current||attempt.current||commercialCompleted.current)return "La venta está bloqueada; no se agregó la lectura.";
+    if(!product.isActive||product.saleMode!=='STOCK'||product.idDeposit!==header.idDeposit)return "Producto no disponible en este depósito.";
+    if(product.stockQuantity<=0)return "Producto encontrado, sin stock en el depósito.";
+    if(pricing.requiresWholesalePrice&&!hasWholesalePrice(product))return "Este producto no tiene precio mayorista cargado.";
+    const demand=new Decimal(cart.find(p=>p.idProduct===product.idProduct)?.quantity??0).plus(bundles.reduce((sum,b)=>sum.plus(new Decimal(b.definition.components.find(c=>c.idProduct===product.idProduct)?.quantity??0).mul(b.quantity)),new Decimal(0)));
+    if(demand.plus(1).gt(product.stockQuantity))return "No hay stock residual suficiente para sumar otra unidad (incluye combos).";
+    if(!cart.some(p=>p.idProduct===product.idProduct)&&cart.length+bundles.length>=100)return "La venta admite hasta 100 líneas.";
+    return addToCart([{product,quantity:1}])?null:"No se pudo agregar la lectura; revisá la venta.";
+  };
+
   const removeFromCart = (idProduct: number) => {
     if(submitLockRef.current||attempt.current)return;
+    if(cart.length===1&&cart[0].idProduct===idProduct&&!bundles.length){clearCart();return;}
     setDraftErrors(old=>{const next={...old};delete next[`discount.${idProduct}`];return next;});
     setUnitPriceDrafts((current) => { const next = { ...current }; delete next[idProduct]; return next; });
     setCart((current) =>
@@ -522,10 +538,11 @@ export const useSales = ({ business, customers }: { business: BusinessResponse |
       if(!b.prices[next.effectivePricingType==="RETAIL"?"retail":"wholesale"].eligible){setError("El combo requiere una compra que califique como mayorista.");return false;}catalog.rememberProducts(components);setBundles(candidate);return true;},
     bundleTier:(b:PosBundle)=>getWholesalePricing(business,selectedCustomer,[...cart,...bundlePricingItems([...bundles,{key:"candidate",definition:b,quantity:1}],[...b.components.flatMap(c=>c.product?[c.product]:[]),...products])],!!header.idCustomer).effectivePricingType,
     updateBundle:(key:string,quantity:number)=>{if(submitLockRef.current||attempt.current)return;if(Number.isSafeInteger(quantity)&&quantity>0&&quantity<=1000000)setBundles(bs=>bs.map(b=>b.key===key?{...b,quantity}:b));},
-    removeBundle:(key:string)=>{if(!submitLockRef.current&&!attempt.current)setBundles(bs=>bs.filter(b=>b.key!==key));},
+    removeBundle:(key:string)=>{if(submitLockRef.current||attempt.current)return;if(bundles.length===1&&bundles[0].key===key&&!cart.length){clearCart();return;}setBundles(bs=>bs.filter(b=>b.key!==key));},
     header,
     delivery,
     payments,
+    draftEpoch,addScannedProduct,remainingStock:(product:Pick<PosProduct,"idProduct"|"stockQuantity">)=>productResidualStock(product,cart,bundles),
     cart,
     products,
     totals,

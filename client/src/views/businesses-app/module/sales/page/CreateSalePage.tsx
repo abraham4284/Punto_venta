@@ -1,3 +1,6 @@
+import {flushSync} from "react-dom";
+import {useScanQueue} from "../hooks/useScanQueue";
+import {commercialFailure} from "../../commercial/helpers/commercial.helpers";
 import { CommercialBundleDialog } from "../components/create/CommercialBundleDialog";
 import { CommercialSaleReview } from "../components/create/CommercialSaleReview";
 import { saleHistoryPath } from "../../commercial/helpers/commercial-ux.helpers";
@@ -44,6 +47,7 @@ const CreateSaleContent = () => {
   const [isProductModalOpen, setIsProductModalOpen] = useState(false);
   const [isCustomerModalOpen, setIsCustomerModalOpen] = useState(false);
   const [barcodeSearch, setBarcodeSearch] = useState("");
+  const [scannerError,setScannerError]=useState<string|null>(null);
   const [deliveryUsers, setDeliveryUsers] = useState<DeliveryUserOption[]>([]);
   const [deliveryUsersLoading, setDeliveryUsersLoading] = useState(false);
   const [initialDataLoaded, setInitialDataLoaded] = useState(false);
@@ -83,7 +87,6 @@ const CreateSaleContent = () => {
     delivery,
     payments,
     cart,
-    products,
     totals,
     paymentTotals,
     priceType,
@@ -112,6 +115,25 @@ const CreateSaleContent = () => {
     resetSaleState,
   } = sales;
 
+  const scannerEnabled=!!header.idDeposit&&currentSession?.status==='OPEN'&&header.idCashSession===currentSession.idCashSession&&!saving&&!checkingCheckout&&!unresolved&&!isSaleCompleted&&!pricingRefreshFailed;
+  const scanner=useScanQueue({context:`${header.idDeposit}:${header.idCashSession}:${sales.draftEpoch}`,enabled:scannerEnabled,
+    lookup:sales.catalog.lookupBarcode,
+    apply:product=>{
+      if(product===undefined)throw new Error("Lectura descartada porque cambió el contexto. Volvé a escanear.");
+      if(product===null)throw new Error("Código no encontrado en este depósito.");
+      let message:string|null=null;
+      flushSync(()=>{message=sales.addScannedProduct(product);});
+      if(message)throw new Error(message);
+      toast.success(`${product.name} agregado al carrito`);
+    },
+    onError:(error)=>{
+      const code=(error as {response?:{data?:{code?:string}}})?.response?.data?.code;
+      const messages:Record<string,string>={BARCODE_AMBIGUOUS:"Código ambiguo. Revisá los productos antes de volver a escanear.",DEPOSIT_UNAVAILABLE:"El depósito no está disponible. Seleccioná uno activo."};
+      const message=code&&messages[code]?messages[code]:error instanceof Error&&!('response' in error)&&error.name!=='AxiosError'?error.message:commercialFailure(error).message;
+      setScannerError(message);toast.error(message);
+    },onDiscard:count=>{toast(`${count} lectura(s) descartadas por cambio de venta o contexto. Volvé a escanearlas.`);},
+  });
+
   const previousTier=useRef(pricing.effectivePricingType);
   useEffect(()=>{if(previousTier.current!==pricing.effectivePricingType){previousTier.current=pricing.effectivePricingType;toast("Cambió la condición de precios. Se restablecieron los precios manuales; revisá la nueva cotización.");}},[pricing.effectivePricingType]);
   const activeDeposits = useMemo(() => {
@@ -137,6 +159,7 @@ const CreateSaleContent = () => {
 
   usePendingCommercialSale(unresolved||saving);
   const disabledReason = useMemo(() => {
+    if(scanner.pending)return "Esperá a que terminen las lecturas del escáner.";
     if(unresolved)return conflict?"Revisá el historial para resolver el conflicto de clave.":null;
     if(commercialBlockReason)return commercialBlockReason;
     if (isSaleCompleted) return "La venta ya fue registrada.";
@@ -154,7 +177,7 @@ const CreateSaleContent = () => {
 
     return null;
   }, [
-    sales.commercial.accepted,commercialBlockReason,unresolved,conflict,bundles.length,
+    scanner.pending,commercialBlockReason,unresolved,conflict,bundles.length,
     cart.length,
     currentSession,
     hasSelectedPaymentMethod,
@@ -355,79 +378,17 @@ const CreateSaleContent = () => {
     navigate(`/admin/sales/${idSale}`);
   };
 
-  const handleBarcodeSubmit = useCallback(async () => {
-    if (unresolved||saving||checkingCheckout)return;
-    if (isSaleCompleted) {
-      toast("La venta ya fue registrada. Inicia una nueva venta para continuar.", {
-        id: "sale-completed-warning",
-      });
-      return;
-    }
-
-    const barcode = barcodeSearch.trim();
-
-    if (!barcode) return;
-
-    if (!header.idDeposit) {
-      toast.error("Selecciona un depósito para escanear productos");
-      return;
-    }
-
-    if (!currentSession) {
-      toast.error("Debes abrir una caja antes de registrar una venta");
-      return;
-    }
-
-    if (loadingProducts) {
-      toast.error("Espera a que se carguen los productos del depósito");
-      return;
-    }
-
-    const product = products.find(item=>item.isActive&&item.barcode?.trim()===barcode) ?? (await sales.catalog.lookupProducts(barcode))?.find(item=>item.isActive&&item.barcode?.trim()===barcode);
-
-    if (!product || product.stockQuantity <= 0) {
-      toast.error(
-        "Este producto no existe o no está disponible en este depósito",
-      );
-      setBarcodeSearch("");
-      return;
-    }
-
-    if (
-      pricing.requiresWholesalePrice &&
-      (product.priceWholesale === null || product.priceWholesale <= 0)
-    ) {
-      toast.error("Este producto no tiene precio mayorista cargado");
-      setBarcodeSearch("");
-      return;
-    }
-
-    const existingItem = cart.find((item) => {
-      return item.idProduct === product.idProduct;
-    });
-    const currentQuantity = existingItem?.quantity ?? 0;
-
-    if (currentQuantity + 1 > product.stockQuantity) {
-      toast.error("No hay stock suficiente para sumar otra unidad");
-      setBarcodeSearch("");
-      return;
-    }
-
-    if (!addToCart([{ product, quantity: 1 }])) return;
-    toast.success(`${product.name} agregado al carrito`);
-    setBarcodeSearch("");
-  }, [
-    sales.catalog.lookupProducts,unresolved,saving,checkingCheckout,
-    addToCart,
-    barcodeSearch,
-    cart,
-    currentSession,
-    header.idDeposit,
-    isSaleCompleted,
-    loadingProducts,
-    pricing.requiresWholesalePrice,
-    products,
-  ]);
+  const handleBarcodeSubmit=useCallback(()=>{
+    const value=barcodeInputRef.current?.value??barcodeSearch;
+    const result=scanner.enqueue(value);
+    if(result==='ACCEPTED'){
+      setBarcodeSearch("");if(barcodeInputRef.current)barcodeInputRef.current.value="";setScannerError(null);
+      // The lookup never focuses a control when it completes.
+      if(document.activeElement===barcodeInputRef.current||document.activeElement?.closest('[data-scanner-submit]'))barcodeInputRef.current?.focus();
+    }else if(result==='FULL')toast.error("Hay 32 lecturas pendientes. Esperá antes de escanear nuevamente.");
+    else if(result==='INVALID'&&value.trim())toast.error("Ingresá un código de hasta 100 caracteres.");
+    else if(result==='BLOCKED')toast.error("Abrí caja y seleccioná depósito; la venta debe estar disponible para escanear.");
+  },[barcodeSearch,scanner]);
 
   const handleOpenProductSearch = useCallback(() => {
     if (unresolved||saving||checkingCheckout)return;
@@ -461,9 +422,11 @@ const CreateSaleContent = () => {
     return success;
   }, [getBusiness, getCustomers, header.idDeposit, fetchProductsByDeposit, acknowledgePricingRefresh]);
 
-  useEffect(()=>{const focus=()=>{if(!saving&&!checkingCheckout&&!unresolved&&!isSaleCompleted)void refreshPricingContext();};window.addEventListener('focus',focus);return()=>window.removeEventListener('focus',focus);},[saving,checkingCheckout,unresolved,isSaleCompleted,refreshPricingContext]);
+  const focusRefresh=useRef<Promise<unknown>|null>(null),deferredRefresh=useRef(false);
+  useEffect(()=>{const refresh=()=>{if(focusRefresh.current||saving||checkingCheckout||unresolved||isSaleCompleted)return;if(scanner.hasPending()){deferredRefresh.current=true;return;}deferredRefresh.current=false;focusRefresh.current=refreshPricingContext().finally(()=>{focusRefresh.current=null;});};window.addEventListener('focus',refresh);if(!scanner.pending&&deferredRefresh.current)refresh();return()=>window.removeEventListener('focus',refresh);},[saving,checkingCheckout,unresolved,isSaleCompleted,refreshPricingContext,scanner]);
 
   const handleSubmit=useCallback(async()=>{
+      if(scanner.hasPending()){toast.error("Esperá a que terminen las lecturas antes de revisar o confirmar.");return;}
       if(checkoutLockRef.current||isSaleCompleted)return;
       if(!unresolved){const q=sales.commercial.quote;if(!q||!q.canCommit||!paymentTotals.isBalanced||pricingBlockReason||commercialBlockReason||pricingRefreshFailed){toast.error(disabledReason??"Verificá precios, stock y pagos antes de confirmar.");return;}}
       if(!unresolved&&!sales.commercial.isAccepted(sales.commercial.quote)){setReviewOpen(true);return;}
@@ -471,7 +434,7 @@ const CreateSaleContent = () => {
       try{const session=currentSession;if(!unresolved&&(!session||session.status!=="OPEN")){toast.error("Debes abrir una caja antes de registrar la venta.");return;}
         const result=await submitSale(session?.idCashSession);if(!result.status){toast.error(result.message);if("refreshCash" in result&&result.refreshCash)await refreshCurrentSession();if("refreshPricing" in result&&result.refreshPricing)await refreshPricingContext();if("reviewRequired" in result&&result.reviewRequired)setReviewOpen(true);}else {void getCustomers();}
       }finally{checkoutLockRef.current=false;setCheckingCheckout(false);}return;
-  },[isSaleCompleted,unresolved,sales.commercial,paymentTotals.isBalanced,pricingBlockReason,commercialBlockReason,pricingRefreshFailed,disabledReason,currentSession,refreshCurrentSession,submitSale,refreshPricingContext,getCustomers]);
+  },[scanner,isSaleCompleted,unresolved,sales.commercial,paymentTotals.isBalanced,pricingBlockReason,commercialBlockReason,pricingRefreshFailed,disabledReason,currentSession,refreshCurrentSession,submitSale,refreshPricingContext,getCustomers]);
 
   useSalesHotkeys({
     onOpenSearch: handleOpenProductSearch,
@@ -480,8 +443,8 @@ const CreateSaleContent = () => {
     },
     isCartEmpty: cart.length === 0&&!bundles.length,
     isLoading: saving || checkingCheckout,
-    isBlocked: isOpenSuccessModal || isSaleCompleted || unresolved || isBundleOpen || isReviewOpen,
-    blockedMessage:isBundleOpen||isReviewOpen?"Cerrá el diálogo actual para continuar con la venta.":undefined,
+    isBlocked: isOpenSuccessModal || isSaleCompleted || unresolved || isBundleOpen || isReviewOpen || isProductModalOpen || isCustomerModalOpen || scanner.pending>0,
+    blockedMessage:scanner.pending?"Esperá a que terminen las lecturas.":isBundleOpen||isReviewOpen||isProductModalOpen||isCustomerModalOpen?"Cerrá el diálogo actual para continuar con la venta.":undefined,
   });
 
   return (
@@ -577,9 +540,10 @@ const CreateSaleContent = () => {
                   business={business}
                   customer={selectedCustomer}
                   disabled={
-                    !header.idDeposit || !currentSession || isSaleCompleted
+                    !scannerEnabled
                   }
-                  loadingProducts={loadingProducts}
+                  loadingProducts={false}
+                  scannerStatus={scanner.pending?`${scanner.pending} lectura(s) pendientes`:scannerError??undefined}
                   inputRef={barcodeInputRef}
                   onBarcodeChange={setBarcodeSearch}
                   onBarcodeSubmit={handleBarcodeSubmit}
@@ -641,7 +605,8 @@ const CreateSaleContent = () => {
             <SearchProductModal
               isOpen={isProductModalOpen}
               key={sales.catalog.contextKey}
-              products={products}
+              remainingStock={sales.remainingStock}
+              products={sales.products}
               onSearch={sales.catalog.searchProducts}
               searchResults={sales.catalog.productResults}
               onCancelSearch={sales.catalog.cancelProductSearch}
@@ -650,13 +615,13 @@ const CreateSaleContent = () => {
               loading={false}
               onClose={() => setIsProductModalOpen(false)}
               onConfirm={(items) => {
-                if (!addToCart(items)) return;
+                if (!addToCart(items)) return false;
                 if (items.length === 1) {
                   toast.success(`${items[0].product.name} agregado al carrito`);
                 } else if (items.length > 1) {
                   toast.success(`${items.length} productos agregados al carrito`);
                 }
-                setIsProductModalOpen(false);
+                setIsProductModalOpen(false);return true;
               }}
             />
             <SaleSuccessModal

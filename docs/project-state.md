@@ -1,5 +1,15 @@
 # Estado vigente de Cajora
 
+## F2.6-B Cajora B1–B3 — 2026-12-11
+
+Base inicial limpia dev/5023241abf166cf8c6c7501ee1194f1b50e6d897. Brief informa QA c7450efd/PR211/API SUCCESS y frontend QA PENDING al consultar; master observado976c043 sigue F2.5. DB Local/Test/Producción sincronizadas según operador, sustituyendo el pendiente SQL A; no inspección remota independiente ni master/deploy inferidos.
+
+Modal solo busca con Enter/Buscar y página30, autoridad del servidor, cache/frescura/cancelación y selección persistida. Scanner consume barcode exacto A con cola FIFO32, cache de entidad compartida≤30s/frontera, estado actual de carrito/tier/combos, descarte explícito al cambiar venta/contexto y bloqueo de revisión con pendientes. El refresco de foco se coordina con la cola; carga de combos no impide escanear. Carrito tiene header/filas en canvas compartido con scroll local y móvil apilado, sin cambiar economía v3 ni checkout.
+
+607 pruebas frontend DB-free PASS; build y lint acotado PASS. Chrome con Axios simulado:16 escenarios de componentes/hooks y5 de CreateSalePage, matriz375/1024 zoom/1280/1366/1920 sin overflow de página. Lookup frío n5 con80ms artificial:82,60→83,30ms; no aceleración fría declarada. Dos lookups concurrentes repetidos2→1GET; helper fresco nuevo0GET. Sin DB real, SQL, backend editado, commit/push/deploy o certificación hosting.
+
+Cajora listo para revisión/QA, F2.6-B global parcial: catalogo-web no está disponible en este workspace y B4 no se implementó. [Evidencia Cajora](f2-6b-pos-frontend-validation.md) · [Traspaso concreto B4](f2-6b-vitruno-handoff.md). API real compatible/smoke y rollout pendientes; los apartados anteriores conservan historia.
+
 ## F2.6-A Búsquedas backend — 2026-12-11
 
 Base inicial limpia dev/6d2c2fcb906654d4761bc6e43b8812f760921f23. Operador informa F2.5 y VITRUNO v2 desplegados; sustituye pendientes de rollout anteriores, sin verificación remota independiente. Apartados anteriores conservan historia.
