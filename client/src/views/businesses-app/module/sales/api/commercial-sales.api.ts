@@ -9,3 +9,5 @@ export const commercialCostsRequest = (id: number, signal?: AbortSignal): Promis
 
 export const posProductsRequest=(params:{idDeposit:number;page?:number;limit?:number;search?:string;ids?:string},signal?:AbortSignal)=>axios.get<import("../types").ApiResponse<import("../types/commercial").PosPage<import("../types/commercial").PosProduct>>>("/sales/pos/products",{params,signal});
 export const posBundlesRequest=(params:{idDeposit:number;page?:number;limit?:number;search?:string;ids?:string},signal?:AbortSignal)=>axios.get<import("../types").ApiResponse<import("../types/commercial").PosPage<import("../types/commercial").PosBundle>>>("/sales/pos/bundles",{params,signal});
+
+export const posBarcodeRequest=(params:{idDeposit:number;barcode:string},signal?:AbortSignal)=>axios.get<import("../types").ApiResponse<import("../types/commercial").PosBarcodeResult>>("/sales/pos/products/by-barcode",{params,signal});

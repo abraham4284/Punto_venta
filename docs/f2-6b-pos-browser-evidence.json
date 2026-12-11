@@ -1,0 +1,517 @@
+{
+  "date": "2026-12-11",
+  "environment": "Chrome headless / Axios mock / no backend or DB",
+  "base": "5023241abf166cf8c6c7501ee1194f1b50e6d897",
+  "reports": {
+    "before": {
+      "mode": "before",
+      "results": [
+        {
+          "case": "typing",
+          "discoveryGETs": 1
+        },
+        {
+          "case": "modal-layout",
+          "layout": [
+            {
+              "width": 1280,
+              "height": 720,
+              "scale": 1,
+              "footerVisible": true,
+              "documentOverflow": false
+            },
+            {
+              "width": 1366,
+              "height": 768,
+              "scale": 1,
+              "footerVisible": true,
+              "documentOverflow": false
+            },
+            {
+              "width": 1280,
+              "height": 600,
+              "scale": 1,
+              "footerVisible": true,
+              "documentOverflow": false
+            },
+            {
+              "width": 1280,
+              "height": 600,
+              "scale": 1.25,
+              "footerVisible": true,
+              "documentOverflow": false
+            },
+            {
+              "width": 1920,
+              "height": 1080,
+              "scale": 1,
+              "footerVisible": true,
+              "documentOverflow": false
+            },
+            {
+              "width": 375,
+              "height": 812,
+              "scale": 1,
+              "footerVisible": true,
+              "documentOverflow": false
+            }
+          ]
+        },
+        {
+          "case": "cart-layout",
+          "layout": [
+            {
+              "width": 1280,
+              "height": 720,
+              "scale": 1,
+              "documentOverflow": false
+            },
+            {
+              "width": 1366,
+              "height": 768,
+              "scale": 1,
+              "documentOverflow": false
+            },
+            {
+              "width": 1280,
+              "height": 600,
+              "scale": 1,
+              "documentOverflow": false
+            },
+            {
+              "width": 1280,
+              "height": 600,
+              "scale": 1.25,
+              "documentOverflow": false
+            },
+            {
+              "width": 1920,
+              "height": 1080,
+              "scale": 1,
+              "documentOverflow": false
+            },
+            {
+              "width": 375,
+              "height": 812,
+              "scale": 1,
+              "documentOverflow": false
+            }
+          ]
+        },
+        {
+          "case": "lookup-profile",
+          "artificialLatencyMs": 80,
+          "samples": [
+            {
+              "ms": 82.29999999888241,
+              "GETs": 1,
+              "bytes": 641
+            },
+            {
+              "ms": 81.80000000074506,
+              "GETs": 1,
+              "bytes": 641
+            },
+            {
+              "ms": 83.79999999888241,
+              "GETs": 1,
+              "bytes": 641
+            },
+            {
+              "ms": 82.59999999962747,
+              "GETs": 1,
+              "bytes": 641
+            },
+            {
+              "ms": 83.30000000074506,
+              "GETs": 1,
+              "bytes": 641
+            }
+          ],
+          "concurrent": {
+            "ms": 84.30000000074506,
+            "GETs": 2
+          },
+          "warm": {
+            "ms": 95,
+            "GETs": 1
+          }
+        }
+      ],
+      "exceptions": []
+    },
+    "after": {
+      "mode": "after",
+      "results": [
+        {
+          "case": "typing",
+          "discoveryGETs": 0
+        },
+        {
+          "case": "explicit-submit",
+          "GETs": 1,
+          "limit": 30
+        },
+        {
+          "case": "cached-page-and-selection-across-pages",
+          "GETs": 0
+        },
+        {
+          "case": "input-enter-only-searches",
+          "cart": 0
+        },
+        {
+          "case": "stale-response-hidden-and-empty-distinct",
+          "pass": true
+        },
+        {
+          "case": "explicit-error-and-retry",
+          "pass": true
+        },
+        {
+          "case": "duplicate-submit-one-GET",
+          "pass": true
+        },
+        {
+          "case": "modal-layout",
+          "layout": [
+            {
+              "width": 1280,
+              "height": 720,
+              "scale": 1,
+              "footerVisible": true,
+              "documentOverflow": false
+            },
+            {
+              "width": 1366,
+              "height": 768,
+              "scale": 1,
+              "footerVisible": true,
+              "documentOverflow": false
+            },
+            {
+              "width": 1280,
+              "height": 600,
+              "scale": 1,
+              "footerVisible": true,
+              "documentOverflow": false
+            },
+            {
+              "width": 1280,
+              "height": 600,
+              "scale": 1.25,
+              "footerVisible": true,
+              "documentOverflow": false
+            },
+            {
+              "width": 1920,
+              "height": 1080,
+              "scale": 1,
+              "footerVisible": true,
+              "documentOverflow": false
+            },
+            {
+              "width": 375,
+              "height": 812,
+              "scale": 1,
+              "footerVisible": true,
+              "documentOverflow": false
+            }
+          ]
+        },
+        {
+          "case": "fifo-repeated-and-distinct",
+          "quantity": 2,
+          "repeatedLookupGETs": 1
+        },
+        {
+          "case": "found-zero-missing-case-ambiguity",
+          "pass": true
+        },
+        {
+          "case": "reset-cancels-in-flight",
+          "pass": true
+        },
+        {
+          "case": "network-failure-not-cached",
+          "pass": true
+        },
+        {
+          "case": "modal-residual-applied-once-with-existing-cart",
+          "pass": true
+        },
+        {
+          "case": "combo-shared-stock-refuses-excess-unit",
+          "pass": true
+        },
+        {
+          "case": "cart-layout",
+          "layout": [
+            {
+              "width": 1280,
+              "height": 720,
+              "scale": 1,
+              "documentOverflow": false,
+              "clientWidth": 855,
+              "scrollWidth": 880,
+              "scrollLeft": 25,
+              "headerColumns": "322px 160px 140px 150px 36px",
+              "rowColumns": "322px 160px 140px 150px 36px",
+              "checkoutWidth": 360
+            },
+            {
+              "width": 1366,
+              "height": 768,
+              "scale": 1,
+              "documentOverflow": false,
+              "clientWidth": 941,
+              "scrollWidth": 941,
+              "scrollLeft": 0,
+              "headerColumns": "383px 160px 140px 150px 36px",
+              "rowColumns": "383px 160px 140px 150px 36px",
+              "checkoutWidth": 360
+            },
+            {
+              "width": 1280,
+              "height": 600,
+              "scale": 1,
+              "documentOverflow": false,
+              "clientWidth": 855,
+              "scrollWidth": 880,
+              "scrollLeft": 25,
+              "headerColumns": "322px 160px 140px 150px 36px",
+              "rowColumns": "322px 160px 140px 150px 36px",
+              "checkoutWidth": 360
+            },
+            {
+              "width": 1280,
+              "height": 600,
+              "scale": 1.25,
+              "documentOverflow": false,
+              "clientWidth": 975,
+              "scrollWidth": 975,
+              "scrollLeft": 0,
+              "headerColumns": "417px 160px 140px 150px 36px",
+              "rowColumns": "417px 160px 140px 150px 36px",
+              "checkoutWidth": 977
+            },
+            {
+              "width": 1920,
+              "height": 1080,
+              "scale": 1,
+              "documentOverflow": false,
+              "clientWidth": 1495,
+              "scrollWidth": 1495,
+              "scrollLeft": 0,
+              "headerColumns": "937px 160px 140px 150px 36px",
+              "rowColumns": "937px 160px 140px 150px 36px",
+              "checkoutWidth": 360
+            },
+            {
+              "width": 375,
+              "height": 812,
+              "scale": 1,
+              "documentOverflow": false,
+              "clientWidth": 341,
+              "scrollWidth": 341,
+              "scrollLeft": 0,
+              "headerColumns": "none",
+              "rowColumns": "317px",
+              "checkoutWidth": 343
+            }
+          ]
+        },
+        {
+          "case": "lookup-profile",
+          "artificialLatencyMs": 80,
+          "samples": [
+            {
+              "ms": 83.30000000074506,
+              "GETs": 1,
+              "bytes": 586
+            },
+            {
+              "ms": 87.79999999888241,
+              "GETs": 1,
+              "bytes": 586
+            },
+            {
+              "ms": 80.90000000037253,
+              "GETs": 1,
+              "bytes": 586
+            },
+            {
+              "ms": 82.29999999888241,
+              "GETs": 1,
+              "bytes": 586
+            },
+            {
+              "ms": 86,
+              "GETs": 1,
+              "bytes": 586
+            }
+          ],
+          "concurrent": {
+            "ms": 86,
+            "GETs": 1
+          },
+          "warm": {
+            "ms": 0,
+            "GETs": 0
+          }
+        }
+      ],
+      "exceptions": []
+    },
+    "full": {
+      "mode": "full",
+      "results": [
+        {
+          "case": "real-page-fifo-and-deferred-focus-refresh",
+          "pass": true
+        },
+        {
+          "case": "real-page-no-focus-steal",
+          "pass": true
+        },
+        {
+          "case": "real-page-no-quote-or-confirm-with-pending",
+          "pass": true
+        },
+        {
+          "case": "real-page-clear-aborts-late-scan",
+          "pass": true
+        },
+        {
+          "case": "real-page-cold-scan",
+          "elapsedMs": 274.9529999999995,
+          "artificialLatencyMs": 220
+        }
+      ],
+      "exceptions": [],
+      "requests": [
+        {
+          "url": "/businesses",
+          "method": "get",
+          "start": 1324.0999999996275,
+          "end": 1410.199999999255
+        },
+        {
+          "url": "/businesses",
+          "method": "get",
+          "start": 1324.199999999255,
+          "end": 1410.5
+        },
+        {
+          "url": "/customers",
+          "method": "get",
+          "start": 1324.199999999255,
+          "end": 1410.5999999996275
+        },
+        {
+          "url": "/deposits",
+          "method": "get",
+          "start": 1324.199999999255,
+          "end": 1410.5999999996275
+        },
+        {
+          "url": "/payment-methods",
+          "params": {
+            "onlyActive": true
+          },
+          "method": "get",
+          "start": 1324.199999999255,
+          "end": 1412.3999999985099
+        },
+        {
+          "url": "/sales/delivery-users",
+          "method": "get",
+          "start": 1324.199999999255,
+          "end": 1412.3999999985099
+        },
+        {
+          "url": "/cash-sessions/current",
+          "params": {},
+          "method": "get",
+          "start": 1324.8999999985099,
+          "end": 1412.5
+        },
+        {
+          "url": "/sales/pos/bundles",
+          "params": {
+            "idDeposit": 1,
+            "search": "",
+            "page": 1,
+            "limit": 50
+          },
+          "method": "get",
+          "start": 1458.8999999985099,
+          "end": 1517
+        },
+        {
+          "url": "/businesses",
+          "method": "get",
+          "start": 1592.199999999255,
+          "end": 1825.2999999988824
+        },
+        {
+          "url": "/customers",
+          "method": "get",
+          "start": 1592.2999999988824,
+          "end": 1825.3999999985099
+        },
+        {
+          "url": "/sales/pos/bundles",
+          "params": {
+            "idDeposit": 1,
+            "search": "",
+            "page": 1,
+            "limit": 50
+          },
+          "method": "get",
+          "start": 1592.2999999988824,
+          "end": 2193.5
+        },
+        {
+          "url": "/sales/pos/products/by-barcode",
+          "params": {
+            "idDeposit": 1,
+            "barcode": "000AB-01"
+          },
+          "method": "get",
+          "start": 1605.199999999255,
+          "end": 1825.5
+        },
+        {
+          "url": "/sales/pos/products/by-barcode",
+          "params": {
+            "idDeposit": 1,
+            "barcode": "QA2"
+          },
+          "method": "get",
+          "start": 2258.5,
+          "end": 2485.199999999255
+        },
+        {
+          "url": "/sales/pos/products/by-barcode",
+          "params": {
+            "idDeposit": 1,
+            "barcode": "QA3"
+          },
+          "method": "get",
+          "start": 2741.5999999996275
+        },
+        {
+          "url": "/sales/pos/products/by-barcode",
+          "params": {
+            "idDeposit": 1,
+            "barcode": "000AB-01"
+          },
+          "method": "get",
+          "start": 3221.0999999996275,
+          "end": 3442.699999999255
+        }
+      ]
+    }
+  }
+}
