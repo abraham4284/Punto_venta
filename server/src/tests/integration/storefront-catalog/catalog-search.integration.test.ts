@@ -179,8 +179,31 @@ describe("catalog search and global stock HTTP/DB gate — explicit authorizatio
   });
   it("preserves the public DTO without costs or private fields", async function privacy() {
     const result = await search({ search: "auriculares" });
-    expect(Object.keys(result.items[0]).sort()).toEqual(["idProduct", "name", "slug", "description", "unitType", "price", "priceSale", "priceWholesale", "imageUrl", "category", "saleMode", "availabilityStatus", "availabilityNote", "stockAvailable", "secondaryImageUrl"].sort());
+    expect(Object.keys(result.items[0]).sort()).toEqual(["idProduct", "name", "slug", "description", "unitType", "price", "priceSale", "priceWholesale", "imageUrl", "category", "saleMode", "availabilityStatus", "availabilityNote", "stockAvailable", "secondaryImageUrl", "asOf", "nextPriceChangeAt", "promotions"].sort());
     expect(JSON.stringify(result)).not.toMatch(/price_cost|priceCost|supplier|margin|internal_notes/);
+  });
+
+  describe("F2.6-A tokens and literal matching",()=>{
+    let exact:number,spaced:number,weak:number,literal:number;
+    beforeAll(async()=>{
+      const c=await category('Audio multibusqueda','audio-multi');
+      exact=await product('Auricular Stratech',c);
+      spaced=await product('Stratech Bluetooth auricular',c);
+      weak=await product('AAA accesorio',c,'Compatible con auricular Stratech');
+      literal=await product('Descuento 100% modelo_A!',c);
+      await product('Descuento 1000 modeloXA',c);
+    });
+    it.each(['auricular stratech','stratech auricular',' auricular   stratech '])('matches all terms in any order: %s',async(term)=>{
+      const r=await search({search:term});expect(new Set(ids(r))).toEqual(new Set([exact,spaced,weak]));expect(ids(r).indexOf(weak)).toBe(2);expect(r.pagination.totalRecords).toBe(3);
+    });
+    it('keeps term intersection, category filtering and pagination aligned',async()=>{
+      expect(ids(await search({search:'auricular inexistente'}))).toEqual([]);
+      expect(ids(await search({search:'auricular stratech',categorySlug:'auriculares'}))).toEqual([]);
+      const one=await search({search:'auricular stratech',limit:1}),two=await search({search:'auricular stratech',limit:1,page:2});expect(ids(one)).toEqual([exact]);expect(ids(two)).toEqual([spaced]);expect(one.pagination.totalRecords).toBe(3);
+      expect(ids(await search({search:'audio stratech',categorySlug:'audio-multi'}))).toHaveLength(3);
+    });
+    it.each(['100%','modelo_A','!'])('matches literal %s instead of wildcard expansion',async(term)=>{expect(ids(await search({search:term}))).toEqual([literal]);});
+    it('rejects excess tokens with HTTP 400',async()=>{expect((await request(getTestApp()).get('/api/public/catalog/products').query({search:'1 2 3 4 5 6 7 8 9'})).status).toBe(400);});
   });
 
   describe("T3 stock across active deposits", function globalStock() {
