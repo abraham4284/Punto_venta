@@ -72,3 +72,9 @@ Suite comercial ampliada: 100 pruebas persistentes; todas las suites `scripts/*.
 ## Gate F2.5
 
 [Evidencia F2.5](../../docs/f2-5-sales-dual-bundles-validation.md): F25_FOCUSED=true añade preflight011 antes de fixtures, casos duales/referencia/legacy público y rama de navegador bajo demanda. F22_BROWSER_QA/F22_QA_ROOT mantienen nombres compartidos. Esquema actualizado **por operador** y autorización nueva obligatorios. Perfil histórico se omite deliberadamente; no repetir matriz F2.3. Fixture selector=1 del entrypoint QA no autentica ni usa DB: solo comprueba layout con datos sintéticos, separado de navegador/API real.
+
+## F2.6-B — Búsqueda explícita y scanner
+
+`node --test scripts/pos-search-scanner.test.mjs` valida19 casos de transporte exacto/FIFO/límites/cancelación/frescura/residual con TypeScript/node:test existentes, sin DB/red. `node --test scripts/*.test.mjs`:607 PASS al cerrar Cajora B1–B3. Build y lint acotado a fuentes modificadas/test PASS; harness JSX excluido por config ESLint existente.
+
+`scripts/f26b-pos-qa.html` es entrada aislada con adaptador Axios sintético: modo normal prueba hooks/componentes y checkout fixture; `?full=1` monta CreateSalePage real con maestros simulados. No importado por router/productivo, no API/DB real. Chrome/CDP verificó16+5 escenarios y matriz responsive; métricas separan retraso artificial/local de hosting. [Evidencia y límites](../../docs/f2-6b-pos-frontend-validation.md). catalogo-web/B4 requiere su propio workspace. La autorización de gate A no se transfiere a B; nuevo gate HTTP/MySQL B no ejecutado.

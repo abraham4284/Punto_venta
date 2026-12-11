@@ -1,5 +1,23 @@
 # Estado vigente de Cajora
 
+## F2.6-B Cajora B1–B3 — 2026-12-11
+
+Base inicial limpia dev/5023241abf166cf8c6c7501ee1194f1b50e6d897. Brief informa QA c7450efd/PR211/API SUCCESS y frontend QA PENDING al consultar; master observado976c043 sigue F2.5. DB Local/Test/Producción sincronizadas según operador, sustituyendo el pendiente SQL A; no inspección remota independiente ni master/deploy inferidos.
+
+Modal solo busca con Enter/Buscar y página30, autoridad del servidor, cache/frescura/cancelación y selección persistida. Scanner consume barcode exacto A con cola FIFO32, cache de entidad compartida≤30s/frontera, estado actual de carrito/tier/combos, descarte explícito al cambiar venta/contexto y bloqueo de revisión con pendientes. El refresco de foco se coordina con la cola; carga de combos no impide escanear. Carrito tiene header/filas en canvas compartido con scroll local y móvil apilado, sin cambiar economía v3 ni checkout.
+
+607 pruebas frontend DB-free PASS; build y lint acotado PASS. Chrome con Axios simulado:16 escenarios de componentes/hooks y5 de CreateSalePage, matriz375/1024 zoom/1280/1366/1920 sin overflow de página. Lookup frío n5 con80ms artificial:82,60→83,30ms; no aceleración fría declarada. Dos lookups concurrentes repetidos2→1GET; helper fresco nuevo0GET. Sin DB real, SQL, backend editado, commit/push/deploy o certificación hosting.
+
+Cajora listo para revisión/QA, F2.6-B global parcial: catalogo-web no está disponible en este workspace y B4 no se implementó. [Evidencia Cajora](f2-6b-pos-frontend-validation.md) · [Traspaso concreto B4](f2-6b-vitruno-handoff.md). API real compatible/smoke y rollout pendientes; los apartados anteriores conservan historia.
+
+## F2.6-A Búsquedas backend — 2026-12-11
+
+Base inicial limpia dev/6d2c2fcb906654d4761bc6e43b8812f760921f23. Operador informa F2.5 y VITRUNO v2 desplegados; sustituye pendientes de rollout anteriores, sin verificación remota independiente. Apartados anteriores conservan historia.
+
+POS obtiene página producto/categoría/stock en una query y promociones batch, seis→cuatro consultas de datos conservando RR/UTC/contrato100. Ruta barcode exacta bajo sales.create, tres consultas con resultado, sin COUNT/LIKE/nombre; ceros, privacidad, agotado y fronteras preservados. Público exige todos los tokens (máximo8), orden variable y literales, ranking estable previo a paginar; firma/DTO/stock/promociones iguales. Índices existentes verificados, sin schema nuevo ni reescritura de hidratación.
+
+565 DB-free, comercial38 PASS/focal2 PASS y público39 PASS, typecheck/build/baseline aprobados. Operador instaló procedure mínimo en test confirmado y gate verificó cuerpo. Mediana local POS9,04→7,59ms, barcode nuevo4,87ms; público múltiples0→24 items, no aceleración pública declarada. Hosting no certificado. Backend listo para revisión/QA; despliegue y SQL de otros ambientes a cargo del operador. Sin frontend/Git de escritura/DB remota/DDL por agente. [Evidencia y contrato para F2.6-B](f2-6a-search-backend-validation.md).
+
 ## F2.5 Selector y combos duales — 2026-12-07
 
 Base dev/ea65f10551df63de1ba81065c4111acd97c5a73c limpia verificada. F2.4 promovida y aceptada según brief del operador: dev/qa/master árbol común a2b57785264245484de5a9e571c1150dc05cad00, ventas pequeñas3–5s y grandes5–10s o menos; no p95 certificado ni consulta remota de Codex. No se reabre esa fase; se conserva backlog de optimización y caso original Perfumería/Laly sin status/code propio.

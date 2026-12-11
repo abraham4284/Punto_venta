@@ -12,6 +12,7 @@ import type { SalePricingType } from "../../types";
 
 type Props = {
   additionalAction?:ReactNode;
+  scannerStatus?:string;
   barcode: string;
   pricingType: SalePricingType;
   pricing: ReturnType<typeof getWholesalePricing>;
@@ -26,13 +27,12 @@ type Props = {
 };
 
 export const ProductEntrySection = ({
-  barcode,additionalAction,
+  barcode,additionalAction,scannerStatus,
   pricingType,
   pricing,
   business,
   customer,
   disabled,
-  loadingProducts,
   inputRef,
   onBarcodeChange,
   onBarcodeSubmit,
@@ -69,12 +69,12 @@ export const ProductEntrySection = ({
                 id="barcode-sale"
                 ref={inputRef}
                 value={barcode}
-                disabled={disabled || loadingProducts}
+                disabled={disabled}
                 onChange={(event) => onBarcodeChange(event.target.value)}
                 onKeyDown={(event) => {
-                  if (event.key === "Enter") {
+                  if (event.key === "Enter"&&!event.nativeEvent.isComposing) {
                     event.preventDefault();
-                    onBarcodeSubmit();
+                    if(!event.repeat)onBarcodeSubmit();
                   }
                 }}
                 placeholder={
@@ -96,13 +96,14 @@ export const ProductEntrySection = ({
           <Button
             type="button"
             variant="outline"
-            disabled={disabled || loadingProducts || !barcode.trim()}
-            onClick={onBarcodeSubmit}
+            disabled={disabled || !barcode.trim()}
+            data-scanner-submit onClick={onBarcodeSubmit}
             className="h-12 w-full md:w-auto"
           >
             Agregar por código
           </Button>
         </div>
+        {scannerStatus&&<p role="status" aria-live="polite">{scannerStatus}</p>}
         <div aria-live="polite" className="space-y-1 rounded-lg border bg-background p-3 text-sm">
           {pricing.blockReason ? <p role="alert" className="text-destructive">{pricing.blockReason}</p>
             : !business?.wholesaleEnabled ? <p>Precios mayoristas desactivados. Precio minorista aplicado.</p>

@@ -14,6 +14,7 @@ import type {
 import { PRODUCT_UNIT_TYPE_OPTIONS } from "../../types";
 
 type Props = {
+  remainingStock?:(product:SaleSelectableProduct)=>number;
   isOpen: boolean;
   products: SaleSelectableProduct[];
   priceType: PriceType;
@@ -23,11 +24,11 @@ type Props = {
   searchResults?:Map<string,{data?:PosPage<PosProduct>;pending:boolean;error:string|null;expires:number}>;
   onCancelSearch?:()=>void;
   onClose: () => void;
-  onConfirm: (items: ProductSelection[]) => void;
+  onConfirm: (items: ProductSelection[]) => void|boolean;
 };
 
 const MIN_SEARCH_LENGTH = 2;
-const MAX_VISIBLE_PRODUCTS = 24;
+const MAX_VISIBLE_PRODUCTS = 30;
 
 const formatMoney = (value: number): string => {
   return new Intl.NumberFormat("es-AR", {
@@ -72,7 +73,7 @@ const getDefaultQuantity = (product: SaleSelectableProduct): number => {
 };
 
 export const ProductSelectionModal = ({
-  isOpen,
+  isOpen,remainingStock,
   products,
   priceType,
   requireWholesalePrice = false,
@@ -81,36 +82,48 @@ export const ProductSelectionModal = ({
   onClose,
   onConfirm,
 }: Props) => {
+  const dialogRef=useRef<HTMLElement|null>(null);
+  const pendingSubmit=useRef<object|null>(null);
   const inputRef = useRef<HTMLInputElement | null>(null);
+  const [clock,setClock]=useState(()=>performance.now());
   const [search, setSearch] = useState("");
   const [page,setPage]=useState(1);
+  const [submitted,setSubmitted]=useState("");
   const [pickedProducts,setPickedProducts]=useState<Record<number,SaleSelectableProduct>>({});
   const [quantities, setQuantities] = useState<Record<number, number>>({});
   const [selectedIndex, setSelectedIndex] = useState(0);
 
-  const result=searchResults?.get(productResultKey(search,page));
+  const result=searchResults?.get(productResultKey(submitted,page));
+  useEffect(()=>{if(!result)return;const timer=setTimeout(()=>setClock(performance.now()),Math.min(2147483647,Math.max(0,result.expires-performance.now())+1));return()=>clearTimeout(timer);},[result]);
   const useful=normalizeProductSearch(search).length>=MIN_SEARCH_LENGTH;
-  const fresh=useful&&result?.data&&result.expires>performance.now()?result.data:undefined;
-  const filteredProducts=useMemo(()=>useful?matchingProducts(fresh?.items??(page===1?products:[]),search).slice(0,fresh?100:MAX_VISIBLE_PRODUCTS):[],[useful,fresh,products,search,page]);
-  const selectedProduct=filteredProducts[Math.min(selectedIndex,filteredProducts.length-1)];
+  const currentSearch=useful&&normalizeProductSearch(search)===normalizeProductSearch(submitted);
+  const fresh=currentSearch&&result?.data&&result.expires>clock?result.data:undefined;
+  // Production uses the authoritative server page. Local-only consumers retain their explicit list.
+  const filteredProducts=useMemo(()=>onSearch?(fresh?.items??[]):useful?matchingProducts(products,search).slice(0,MAX_VISIBLE_PRODUCTS):[],[onSearch,fresh,useful,products,search]);
   const hasEnoughSearch=useful;
-  const pending=!!onSearch&&useful&&!fresh&&!result?.error;
+  const pending=currentSearch&&!!result?.pending;
   const searchPage=fresh?.pagination;
-  useEffect(()=>{if(!isOpen||!useful)return;const timer=setTimeout(()=>onSearch?.(search,page),280);return()=>clearTimeout(timer);},[isOpen,useful,search,page,onSearch]);
+  const submitSearch=(nextPage=1)=>{
+    if(!useful||pendingSubmit.current)return;
+    const token={};pendingSubmit.current=token;
+    onCancelSearch?.();setSubmitted(search);setPage(nextPage);setSelectedIndex(0);
+    void Promise.resolve(onSearch?.(search,nextPage)).finally(()=>{if(pendingSubmit.current===token)pendingSubmit.current=null;});
+  };
   useEffect(()=>()=>onCancelSearch?.(),[isOpen,onCancelSearch]);
 
   useEffect(() => {
     if (!isOpen) return;
 
+    const previous=document.activeElement as HTMLElement|null;
     const timeoutId = window.setTimeout(() => {
       inputRef.current?.focus();
     }, 0);
 
-    return () => window.clearTimeout(timeoutId);
+    return () => {window.clearTimeout(timeoutId);previous?.focus();};
   }, [isOpen]);
 
   const updateQuantity = (product: SaleSelectableProduct, value: number) => {
-    const nextQuantity = normalizeQuantity(value, product);
+    const nextQuantity = normalizeQuantity(value, {...product,stockQuantity:remainingStock?.(product)??product.stockQuantity});
     setPickedProducts(old=>({...old,[product.idProduct]:product}));
 
     setQuantities((current) => ({
@@ -120,7 +133,8 @@ export const ProductSelectionModal = ({
   };
 
   const resetModalState = useCallback(() => {
-    setSearch("");
+    pendingSubmit.current=null;
+    setSearch("");setSubmitted("");
     setPage(1);onCancelSearch?.();
     setQuantities({});setPickedProducts({});
   }, [onCancelSearch]);
@@ -141,25 +155,26 @@ export const ProductSelectionModal = ({
 
   const handleConfirm = useCallback(() => {
     if (selectedItems.length === 0 || selectedItems.some(({ product }) => cannotUseWholesale(product, requireWholesalePrice))) return;
-    onConfirm(selectedItems);
+    if(onConfirm(selectedItems)===false)return;
     resetModalState();
   }, [onConfirm, resetModalState, selectedItems, requireWholesalePrice]);
 
   const handleQuickAdd = useCallback(
     (product: SaleSelectableProduct) => {
       const withoutWholesale = cannotUseWholesale(product, requireWholesalePrice);
-      const disabled = product.stockQuantity <= 0 || withoutWholesale;
+      const stockQuantity=remainingStock?.(product)??product.stockQuantity;
+      const disabled = stockQuantity <= 0 || withoutWholesale;
 
       if (disabled) return false;
 
-      const quantity = getDefaultQuantity(product);
+      const quantity = getDefaultQuantity({...product,stockQuantity});
 
       if (quantity <= 0) return false;
 
-      onConfirm([{ product, quantity }]);
+      if(onConfirm([{ product, quantity }])===false)return false;
       resetModalState();return true;
     },
-    [onConfirm, requireWholesalePrice, resetModalState],
+    [onConfirm, requireWholesalePrice, resetModalState,remainingStock],
   );
 
   const selectedCount = selectedItems.length;
@@ -168,40 +183,16 @@ export const ProductSelectionModal = ({
     if (!isOpen) return;
 
     const handleModalKeyDown = (event: KeyboardEvent) => {
-      if (event.key === "Escape") {
-        handleClose();
+      if(event.isComposing)return;
+      if(event.key==='Escape'){event.preventDefault();handleClose();return;}
+      const target=event.target as HTMLElement;
+      if(target.closest('input,button,textarea,select'))return;
+      if(!target.closest('[data-product-row]'))return;
+      if(event.key==='ArrowDown'||event.key==='ArrowUp'){
+        event.preventDefault();const index=Math.max(0,Math.min(filteredProducts.length-1,selectedIndex+(event.key==='ArrowDown'?1:-1)));setSelectedIndex(index);
+        document.querySelectorAll<HTMLElement>('[data-product-row]')[index]?.focus();
       }
-
-      if (event.key === "ArrowDown") {
-        event.preventDefault();
-        setSelectedIndex((current) => {
-          return Math.min(current + 1, Math.max(filteredProducts.length - 1, 0));
-        });
-      }
-
-      if (event.key === "ArrowUp") {
-        event.preventDefault();
-        setSelectedIndex((current) => Math.max(current - 1, 0));
-      }
-
-      if (event.key === "Enter") {
-        if (selectedItems.length > 0) {
-          event.preventDefault();
-          handleConfirm();
-          return;
-        }
-
-        const value = search.trim().toLowerCase();
-        const exactBarcodeProduct = filteredProducts.find((product) => {
-          return product.barcode?.trim().toLowerCase() === value;
-        });
-        const productToAdd = exactBarcodeProduct ?? selectedProduct;
-
-        if (!productToAdd) return;
-
-        event.preventDefault();
-        if(handleQuickAdd(productToAdd))handleClose();
-      }
+      if(event.key==='Enter'&&!event.repeat){event.preventDefault();const product=filteredProducts[selectedIndex];if(product&&handleQuickAdd(product))handleClose();}
     };
 
     document.addEventListener("keydown", handleModalKeyDown);
@@ -215,7 +206,7 @@ export const ProductSelectionModal = ({
     isOpen,
     products,
     search,
-    selectedProduct,
+    selectedIndex,
     selectedItems.length,
   ]);
 
@@ -228,6 +219,8 @@ export const ProductSelectionModal = ({
       onMouseDown={handleClose}
     >
       <section
+        ref={dialogRef}
+        onKeyDown={event=>{if(event.key!=="Tab")return;const nodes=Array.from(dialogRef.current?.querySelectorAll<HTMLElement>('button:not(:disabled),input:not(:disabled),[tabindex="0"]')??[]);const first=nodes[0],last=nodes.at(-1);if(event.shiftKey&&document.activeElement===first){event.preventDefault();last?.focus();}else if(!event.shiftKey&&document.activeElement===last){event.preventDefault();first?.focus();}}}
         aria-modal="true"
         role="dialog"
         aria-labelledby="product-selection-title"
@@ -246,21 +239,23 @@ export const ProductSelectionModal = ({
           </Button>
         </div>
 
-        <div className="relative shrink-0">
+        <form className="flex shrink-0 items-center gap-2" onSubmit={event=>{event.preventDefault();submitSearch();}}><div className="relative min-w-0 flex-1">
           <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
           <Input
             id="pos-product-search"
+            aria-label="Buscar productos por nombre o código" type="search" enterKeyHint="search" maxLength={150}
+            onKeyDown={event=>{if(event.key==="Enter"&&(event.nativeEvent.isComposing||event.repeat))event.preventDefault();}}
             ref={inputRef}
             value={search}
             onChange={(event) => {
-              onCancelSearch?.();setPage(1);setSearch(event.target.value);
+              pendingSubmit.current=null;onCancelSearch?.();setPage(1);setSearch(event.target.value);
               setSelectedIndex(0);
             }}
             placeholder="Buscar por nombre o codigo..."
             className="pl-9"
             autoFocus
           />
-        </div>
+        </div><Button type="submit" disabled={!useful||pending}>Buscar</Button></form>
 
         <div data-product-results className="min-h-0 flex-1 overflow-y-auto pr-2 [@media(max-height:280px)]:min-h-24 [@media(max-height:280px)]:shrink-0 [@media(max-height:280px)]:overflow-visible">
           {loading ? (
@@ -272,14 +267,14 @@ export const ProductSelectionModal = ({
               Escribi al menos {MIN_SEARCH_LENGTH} caracteres para buscar
               productos.
             </div>
-          ) : filteredProducts.length === 0 && pending ? (<p role="status">Buscando productos…</p>) : filteredProducts.length === 0 && result?.error ? (<div role="alert">{result.error}<Button onClick={()=>onSearch?.(search,page)}>Reintentar</Button></div>) : filteredProducts.length === 0 ? (
+          ) : onSearch&&(!currentSearch||!result) ? (<p role="status">Presioná Buscar para consultar productos.</p>) : onSearch&&result?.data&&!fresh&&!pending ? (<p role="status">La búsqueda venció. Presioná Buscar para actualizar precios y disponibilidad.</p>) : filteredProducts.length === 0 && pending ? (<p role="status">Buscando productos…</p>) : filteredProducts.length === 0 && result?.error ? (<div role="alert">{result.error}<Button type="button" onClick={()=>submitSearch(page)}>Reintentar</Button></div>) : filteredProducts.length === 0 ? (
             <div className="py-12 text-center text-sm text-muted-foreground">
               No se encontraron productos disponibles para esta busqueda.
             </div>
           ) : (
             <div className="space-y-3">
               <p className="text-xs text-muted-foreground">
-                {pending?"Resultados locales parciales · Buscando productos…":fresh?"Resultados de la búsqueda actual.":"Resultados locales parciales."} Afina la
+                {onSearch?"Resultados de la búsqueda enviada.":"Resultados de la lista disponible."} Afina la
                 busqueda si no ves el producto.
               </p>
               <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
@@ -287,7 +282,8 @@ export const ProductSelectionModal = ({
                 const quantity = quantities[product.idProduct] ?? 0;
                 const withoutWholesale = cannotUseWholesale(product, requireWholesalePrice);
                 const hasWholesalePrice = product.priceWholesale != null && Number.isFinite(product.priceWholesale) && product.priceWholesale > 0;
-                const disabled = product.stockQuantity <= 0 || withoutWholesale;
+                const stockQuantity=remainingStock?.(product)??product.stockQuantity;
+                const disabled = stockQuantity <= 0 || withoutWholesale;
                 const unitOption = getUnitOption(product.unitType);
                 const quantityStep = getQuantityStep(product.unitType);
                 const isSelected = index === selectedIndex;
@@ -295,6 +291,8 @@ export const ProductSelectionModal = ({
                 return (
                   <article
                     key={product.idProduct}
+                    data-product-row tabIndex={disabled?-1:0} aria-label={product.name}
+                    onFocus={()=>setSelectedIndex(index)}
                     className={`overflow-hidden rounded-lg border bg-card shadow-sm transition ${
                       isSelected ? "border-primary ring-2 ring-primary/20" : ""
                     } ${
@@ -339,7 +337,7 @@ export const ProductSelectionModal = ({
                       </div>
 
                       <Badge variant="secondary" className="w-fit">
-                        Stock en deposito: {product.stockQuantity}{" "}
+                        Stock disponible en deposito: {stockQuantity}{" "}
                         {unitOption?.shortLabel ?? "u."}
                       </Badge>
 
@@ -352,6 +350,7 @@ export const ProductSelectionModal = ({
                           type="button"
                           variant="outline"
                           size="sm"
+                          aria-label={`Restar ${product.name}`}
                           disabled={disabled || quantity <= 0}
                           onClick={() =>
                             updateQuantity(product, quantity - quantityStep)
@@ -361,8 +360,9 @@ export const ProductSelectionModal = ({
                         </Button>
                         <Input
                           type="number"
+                          aria-label={`Cantidad de ${product.name}`}
                           min="0"
-                          max={product.stockQuantity}
+                          max={stockQuantity}
                           step={quantityStep}
                           disabled={disabled}
                           value={quantity}
@@ -375,7 +375,8 @@ export const ProductSelectionModal = ({
                           type="button"
                           variant="outline"
                           size="sm"
-                          disabled={disabled || quantity >= product.stockQuantity}
+                          aria-label={`Sumar ${product.name}`}
+                          disabled={disabled || quantity >= stockQuantity}
                           onClick={() =>
                             updateQuantity(product, quantity + quantityStep)
                           }
@@ -392,8 +393,8 @@ export const ProductSelectionModal = ({
           )}
         </div>
 
-        {result?.error&&filteredProducts.length>0&&<div role="alert">{result.error}<Button onClick={()=>onSearch?.(search,page)}>Reintentar búsqueda</Button></div>}
-        {onSearch&&useful&&searchPage&&searchPage.totalPages>1&&<nav className="flex shrink-0 justify-between gap-2 p-3"><Button type="button" variant="outline" disabled={searchPage.page<=1} onClick={()=>{onCancelSearch?.();setPage(searchPage.page-1);}}>Anterior</Button><span>Página {searchPage.page} de {searchPage.totalPages}</span><Button type="button" variant="outline" disabled={searchPage.page>=searchPage.totalPages} onClick={()=>{onCancelSearch?.();setPage(searchPage.page+1);}}>Siguiente</Button></nav>}
+        {result?.error&&filteredProducts.length>0&&<div role="alert">{result.error}<Button type="button" onClick={()=>submitSearch(page)}>Reintentar búsqueda</Button></div>}
+        {onSearch&&currentSearch&&searchPage&&searchPage.totalPages>1&&<nav className="flex shrink-0 justify-between gap-2 p-3"><Button type="button" variant="outline" disabled={searchPage.page<=1} onClick={()=>submitSearch(searchPage.page-1)}>Anterior</Button><span>Página {searchPage.page} de {searchPage.totalPages}</span><Button type="button" variant="outline" disabled={searchPage.page>=searchPage.totalPages} onClick={()=>submitSearch(searchPage.page+1)}>Siguiente</Button></nav>}
         <div className="sticky bottom-0 z-10 flex shrink-0 justify-end gap-2 border-t bg-popover pt-3">
           <Button type="button" variant="outline" onClick={handleClose}>
             Cancelar

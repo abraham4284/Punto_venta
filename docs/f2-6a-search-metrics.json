@@ -1,0 +1,519 @@
+{
+  "environment": "loopback / punto_venta_integration_test / NODE_ENV=test",
+  "date": "2026-12-11",
+  "fixtureProducts": 150,
+  "warmup": 1,
+  "measurements": {
+    "before": {
+      "pos-search": {
+        "samples": 5,
+        "medianHttpMs": 9.04,
+        "payloadBytes": 14395,
+        "returnedItems": 30,
+        "driverCalls": 14,
+        "serviceDataQueries": 6
+      },
+      "legacy-barcode": {
+        "samples": 5,
+        "medianHttpMs": 7.6,
+        "payloadBytes": 620,
+        "returnedItems": 1,
+        "driverCalls": 14,
+        "serviceDataQueries": 6
+      },
+      "public-single": {
+        "samples": 5,
+        "medianHttpMs": 5.2,
+        "payloadBytes": 13052,
+        "returnedItems": 24,
+        "driverCalls": 6,
+        "serviceDataQueries": null
+      },
+      "public-multiple": {
+        "samples": 5,
+        "medianHttpMs": 3.86,
+        "payloadBytes": 174,
+        "returnedItems": 0,
+        "driverCalls": 4,
+        "serviceDataQueries": null
+      },
+      "public-category": {
+        "samples": 5,
+        "medianHttpMs": 5.2,
+        "payloadBytes": 13052,
+        "returnedItems": 24,
+        "driverCalls": 6,
+        "serviceDataQueries": null
+      },
+      "public-empty": {
+        "samples": 5,
+        "medianHttpMs": 3.65,
+        "payloadBytes": 174,
+        "returnedItems": 0,
+        "driverCalls": 4,
+        "serviceDataQueries": null
+      }
+    },
+    "after": {
+      "pos-search": {
+        "samples": 5,
+        "medianHttpMs": 7.59,
+        "payloadBytes": 14395,
+        "returnedItems": 30,
+        "driverCalls": 12,
+        "serviceDataQueries": 4
+      },
+      "legacy-barcode": {
+        "samples": 5,
+        "medianHttpMs": 6.24,
+        "payloadBytes": 620,
+        "returnedItems": 1,
+        "driverCalls": 12,
+        "serviceDataQueries": 4
+      },
+      "public-single": {
+        "samples": 5,
+        "medianHttpMs": 7.52,
+        "payloadBytes": 13052,
+        "returnedItems": 24,
+        "driverCalls": 6,
+        "serviceDataQueries": null
+      },
+      "public-multiple": {
+        "samples": 5,
+        "medianHttpMs": 13.94,
+        "payloadBytes": 13052,
+        "returnedItems": 24,
+        "driverCalls": 6,
+        "serviceDataQueries": null
+      },
+      "public-category": {
+        "samples": 5,
+        "medianHttpMs": 6.59,
+        "payloadBytes": 13052,
+        "returnedItems": 24,
+        "driverCalls": 6,
+        "serviceDataQueries": null
+      },
+      "public-empty": {
+        "samples": 5,
+        "medianHttpMs": 5.94,
+        "payloadBytes": 174,
+        "returnedItems": 0,
+        "driverCalls": 4,
+        "serviceDataQueries": null
+      },
+      "exact-barcode": {
+        "samples": 5,
+        "medianHttpMs": 4.87,
+        "payloadBytes": 565,
+        "returnedItems": 1,
+        "driverCalls": 11,
+        "serviceDataQueries": 3
+      }
+    }
+  },
+  "explain": [
+    {
+      "kind": "existing-barcode-index",
+      "plan": [
+        {
+          "id": 1,
+          "select_type": "SIMPLE",
+          "table": "p",
+          "partitions": null,
+          "type": "const",
+          "possible_keys": "uk_product_business_id,uk_product_business_slug,uk_product_business_barcode,idx_products_business_name,fk_products_category",
+          "key": "uk_product_business_barcode",
+          "key_len": "407",
+          "ref": "const,const",
+          "rows": 1,
+          "filtered": 100,
+          "Extra": "Using index"
+        }
+      ]
+    },
+    {
+      "kind": "public-page",
+      "search": "Stratech",
+      "plan": [
+        {
+          "id": 1,
+          "select_type": "PRIMARY",
+          "table": "b",
+          "partitions": null,
+          "type": "const",
+          "possible_keys": "PRIMARY,slug",
+          "key": "slug",
+          "key_len": "722",
+          "ref": "const",
+          "rows": 1,
+          "filtered": 100,
+          "Extra": "Using temporary; Using filesort"
+        },
+        {
+          "id": 1,
+          "select_type": "PRIMARY",
+          "table": "pc",
+          "partitions": null,
+          "type": "range",
+          "possible_keys": "PRIMARY,uk_category_business_name,uk_category_business_id,uk_category_business_slug",
+          "key": "uk_category_business_name",
+          "key_len": "4",
+          "ref": null,
+          "rows": 31,
+          "filtered": 10,
+          "Extra": "Using index condition; Using where"
+        },
+        {
+          "id": 1,
+          "select_type": "PRIMARY",
+          "table": "p",
+          "partitions": null,
+          "type": "ref",
+          "possible_keys": "uk_product_business_id,uk_product_business_slug,uk_product_business_barcode,idx_products_business_name,fk_products_category",
+          "key": "fk_products_category",
+          "key_len": "8",
+          "ref": "punto_venta_integration_test.pc.idBusiness,punto_venta_integration_test.pc.idProductCategory",
+          "rows": 36,
+          "filtered": 10,
+          "Extra": "Using index condition; Using where"
+        },
+        {
+          "id": 1,
+          "select_type": "PRIMARY",
+          "table": "<derived3>",
+          "partitions": null,
+          "type": "ref",
+          "possible_keys": "<auto_key1>",
+          "key": "<auto_key1>",
+          "key_len": "4",
+          "ref": "punto_venta_integration_test.pc.idBusiness",
+          "rows": 1,
+          "filtered": 100,
+          "Extra": "Using where"
+        },
+        {
+          "id": 5,
+          "select_type": "DEPENDENT SUBQUERY",
+          "table": "t",
+          "partitions": null,
+          "type": "ALL",
+          "possible_keys": null,
+          "key": null,
+          "key_len": null,
+          "ref": null,
+          "rows": 2,
+          "filtered": 100,
+          "Extra": "Table function: json_table; Using temporary; Using where"
+        },
+        {
+          "id": 4,
+          "select_type": "DEPENDENT SUBQUERY",
+          "table": "t",
+          "partitions": null,
+          "type": "ALL",
+          "possible_keys": null,
+          "key": null,
+          "key_len": null,
+          "ref": null,
+          "rows": 2,
+          "filtered": 100,
+          "Extra": "Table function: json_table; Using temporary; Using where"
+        },
+        {
+          "id": 3,
+          "select_type": "DERIVED",
+          "table": "d",
+          "partitions": null,
+          "type": "ALL",
+          "possible_keys": "PRIMARY,uk_deposit_business_name,uk_deposit_business_id",
+          "key": null,
+          "key_len": null,
+          "ref": null,
+          "rows": 6,
+          "filtered": 16.67,
+          "Extra": "Using where; Using temporary"
+        },
+        {
+          "id": 3,
+          "select_type": "DERIVED",
+          "table": "s",
+          "partitions": null,
+          "type": "ref",
+          "possible_keys": "uk_stock_product_deposit,fk_stock_deposit",
+          "key": "uk_stock_product_deposit",
+          "key_len": "4",
+          "ref": "punto_venta_integration_test.d.idBusiness",
+          "rows": 38,
+          "filtered": 10,
+          "Extra": "Using index condition"
+        },
+        {
+          "id": 2,
+          "select_type": "DEPENDENT SUBQUERY",
+          "table": "pi",
+          "partitions": null,
+          "type": "ref",
+          "possible_keys": "uk_product_image_business_id,idx_product_images_business_product_order",
+          "key": "uk_product_image_business_id",
+          "key_len": "4",
+          "ref": "const",
+          "rows": 1,
+          "filtered": 100,
+          "Extra": "Using where; Using filesort"
+        }
+      ]
+    },
+    {
+      "kind": "public-page",
+      "search": "auricular stratech",
+      "plan": [
+        {
+          "id": 1,
+          "select_type": "PRIMARY",
+          "table": "b",
+          "partitions": null,
+          "type": "const",
+          "possible_keys": "PRIMARY,slug",
+          "key": "slug",
+          "key_len": "722",
+          "ref": "const",
+          "rows": 1,
+          "filtered": 100,
+          "Extra": "Using temporary; Using filesort"
+        },
+        {
+          "id": 1,
+          "select_type": "PRIMARY",
+          "table": "pc",
+          "partitions": null,
+          "type": "range",
+          "possible_keys": "PRIMARY,uk_category_business_name,uk_category_business_id,uk_category_business_slug",
+          "key": "uk_category_business_name",
+          "key_len": "4",
+          "ref": null,
+          "rows": 31,
+          "filtered": 10,
+          "Extra": "Using index condition; Using where"
+        },
+        {
+          "id": 1,
+          "select_type": "PRIMARY",
+          "table": "p",
+          "partitions": null,
+          "type": "ref",
+          "possible_keys": "uk_product_business_id,uk_product_business_slug,uk_product_business_barcode,idx_products_business_name,fk_products_category",
+          "key": "fk_products_category",
+          "key_len": "8",
+          "ref": "punto_venta_integration_test.pc.idBusiness,punto_venta_integration_test.pc.idProductCategory",
+          "rows": 36,
+          "filtered": 10,
+          "Extra": "Using index condition; Using where"
+        },
+        {
+          "id": 1,
+          "select_type": "PRIMARY",
+          "table": "<derived3>",
+          "partitions": null,
+          "type": "ref",
+          "possible_keys": "<auto_key1>",
+          "key": "<auto_key1>",
+          "key_len": "4",
+          "ref": "punto_venta_integration_test.pc.idBusiness",
+          "rows": 1,
+          "filtered": 100,
+          "Extra": "Using where"
+        },
+        {
+          "id": 5,
+          "select_type": "DEPENDENT SUBQUERY",
+          "table": "t",
+          "partitions": null,
+          "type": "ALL",
+          "possible_keys": null,
+          "key": null,
+          "key_len": null,
+          "ref": null,
+          "rows": 2,
+          "filtered": 100,
+          "Extra": "Table function: json_table; Using temporary; Using where"
+        },
+        {
+          "id": 4,
+          "select_type": "DEPENDENT SUBQUERY",
+          "table": "t",
+          "partitions": null,
+          "type": "ALL",
+          "possible_keys": null,
+          "key": null,
+          "key_len": null,
+          "ref": null,
+          "rows": 2,
+          "filtered": 100,
+          "Extra": "Table function: json_table; Using temporary; Using where"
+        },
+        {
+          "id": 3,
+          "select_type": "DERIVED",
+          "table": "d",
+          "partitions": null,
+          "type": "ALL",
+          "possible_keys": "PRIMARY,uk_deposit_business_name,uk_deposit_business_id",
+          "key": null,
+          "key_len": null,
+          "ref": null,
+          "rows": 6,
+          "filtered": 16.67,
+          "Extra": "Using where; Using temporary"
+        },
+        {
+          "id": 3,
+          "select_type": "DERIVED",
+          "table": "s",
+          "partitions": null,
+          "type": "ref",
+          "possible_keys": "uk_stock_product_deposit,fk_stock_deposit",
+          "key": "uk_stock_product_deposit",
+          "key_len": "4",
+          "ref": "punto_venta_integration_test.d.idBusiness",
+          "rows": 38,
+          "filtered": 10,
+          "Extra": "Using index condition"
+        },
+        {
+          "id": 2,
+          "select_type": "DEPENDENT SUBQUERY",
+          "table": "pi",
+          "partitions": null,
+          "type": "ref",
+          "possible_keys": "uk_product_image_business_id,idx_product_images_business_product_order",
+          "key": "uk_product_image_business_id",
+          "key_len": "4",
+          "ref": "const",
+          "rows": 1,
+          "filtered": 100,
+          "Extra": "Using where; Using filesort"
+        }
+      ]
+    },
+    {
+      "kind": "public-page",
+      "search": "",
+      "plan": [
+        {
+          "id": 1,
+          "select_type": "PRIMARY",
+          "table": "b",
+          "partitions": null,
+          "type": "const",
+          "possible_keys": "PRIMARY,slug",
+          "key": "slug",
+          "key_len": "722",
+          "ref": "const",
+          "rows": 1,
+          "filtered": 100,
+          "Extra": "Using temporary; Using filesort"
+        },
+        {
+          "id": 1,
+          "select_type": "PRIMARY",
+          "table": "pc",
+          "partitions": null,
+          "type": "range",
+          "possible_keys": "PRIMARY,uk_category_business_name,uk_category_business_id,uk_category_business_slug",
+          "key": "uk_category_business_name",
+          "key_len": "4",
+          "ref": null,
+          "rows": 31,
+          "filtered": 10,
+          "Extra": "Using index condition; Using where"
+        },
+        {
+          "id": 1,
+          "select_type": "PRIMARY",
+          "table": "p",
+          "partitions": null,
+          "type": "ref",
+          "possible_keys": "uk_product_business_id,uk_product_business_slug,uk_product_business_barcode,idx_products_business_name,fk_products_category",
+          "key": "fk_products_category",
+          "key_len": "8",
+          "ref": "punto_venta_integration_test.pc.idBusiness,punto_venta_integration_test.pc.idProductCategory",
+          "rows": 36,
+          "filtered": 10,
+          "Extra": "Using index condition; Using where"
+        },
+        {
+          "id": 1,
+          "select_type": "PRIMARY",
+          "table": "<derived3>",
+          "partitions": null,
+          "type": "ref",
+          "possible_keys": "<auto_key1>",
+          "key": "<auto_key1>",
+          "key_len": "4",
+          "ref": "punto_venta_integration_test.pc.idBusiness",
+          "rows": 1,
+          "filtered": 100,
+          "Extra": "Using where"
+        },
+        {
+          "id": 5,
+          "select_type": "DEPENDENT SUBQUERY",
+          "table": "t",
+          "partitions": null,
+          "type": "ALL",
+          "possible_keys": null,
+          "key": null,
+          "key_len": null,
+          "ref": null,
+          "rows": 2,
+          "filtered": 100,
+          "Extra": "Table function: json_table; Using temporary; Using where"
+        },
+        {
+          "id": 3,
+          "select_type": "DERIVED",
+          "table": "d",
+          "partitions": null,
+          "type": "ALL",
+          "possible_keys": "PRIMARY,uk_deposit_business_name,uk_deposit_business_id",
+          "key": null,
+          "key_len": null,
+          "ref": null,
+          "rows": 6,
+          "filtered": 16.67,
+          "Extra": "Using where; Using temporary"
+        },
+        {
+          "id": 3,
+          "select_type": "DERIVED",
+          "table": "s",
+          "partitions": null,
+          "type": "ref",
+          "possible_keys": "uk_stock_product_deposit,fk_stock_deposit",
+          "key": "uk_stock_product_deposit",
+          "key_len": "4",
+          "ref": "punto_venta_integration_test.d.idBusiness",
+          "rows": 38,
+          "filtered": 10,
+          "Extra": "Using index condition"
+        },
+        {
+          "id": 2,
+          "select_type": "DEPENDENT SUBQUERY",
+          "table": "pi",
+          "partitions": null,
+          "type": "ref",
+          "possible_keys": "uk_product_image_business_id,idx_product_images_business_product_order",
+          "key": "uk_product_image_business_id",
+          "key_len": "4",
+          "ref": "const",
+          "rows": 1,
+          "filtered": 100,
+          "Extra": "Using where; Using filesort"
+        }
+      ]
+    }
+  ]
+}

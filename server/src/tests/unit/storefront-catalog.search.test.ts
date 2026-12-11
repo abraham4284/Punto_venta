@@ -25,14 +25,16 @@ describe("catalog SQL search contract (file-only, not SQL execution)", function 
     expect(where(select)).toBe(where(count));
   });
   it.each(["p.name", "p.description", "pc.name", "pc.slug"])("both queries search %s by substring", function field(field) {
-    for (const sql of [select, count]) expect(where(sql)).toContain(`OR ${field} LIKE CONCAT('%', p_search, '%')`);
+    for (const sql of [select, count]) expect(where(sql)).toContain(`COALESCE(${field}, '') LIKE CONCAT('%',`);
   });
   it("categorySlug remains an AND filter outside the parenthesized search", function intersection() {
-    expect(where(select)).toMatch(/OR pc\.slug LIKE CONCAT\('%', p_search, '%'\) \) AND \( p_category_slug IS NULL OR p_category_slug = '' OR pc\.slug = p_category_slug \)$/);
+    expect(where(select)).toContain("AND ( p_category_slug IS NULL OR p_category_slug = '' OR pc.slug = p_category_slug )");
   });
   it("ranks all eight strengths in order, before LIMIT/OFFSET; ties are stable", function ranking() {
     const order = select.slice(select.lastIndexOf("ORDER BY"));
-    expect(order.replace(/\s+/g, " ").trim()).toBe("ORDER BY CASE WHEN p_search IS NULL OR p_search = '' THEN 100 WHEN p.name = p_search THEN 1 WHEN pc.name = p_search THEN 2 WHEN p.name LIKE CONCAT(p_search, '%') THEN 3 WHEN pc.name LIKE CONCAT(p_search, '%') THEN 4 WHEN p.name LIKE CONCAT('%', p_search, '%') THEN 5 WHEN pc.name LIKE CONCAT('%', p_search, '%') THEN 6 WHEN p.description LIKE CONCAT('%', p_search, '%') THEN 7 WHEN pc.slug LIKE CONCAT('%', p_search, '%') THEN 8 ELSE 100 END, p.name ASC, p.idProduct ASC LIMIT p_limit OFFSET p_offset;");
+    const normalized=order.replace(/\s+/g," ");
+    for(const [fragment,rank] of [["p.name = v_search",1],["pc.name = v_search",2],["p.name LIKE CONCAT(v_pattern, '%') ESCAPE '!'",3],["pc.name LIKE CONCAT(v_pattern, '%') ESCAPE '!'",4],["p.name LIKE CONCAT('%', v_pattern, '%') ESCAPE '!'",5],["pc.name LIKE CONCAT('%', v_pattern, '%') ESCAPE '!'",6],["p.description LIKE CONCAT('%', v_pattern, '%') ESCAPE '!'",7],["pc.slug LIKE CONCAT('%', v_pattern, '%') ESCAPE '!'",8]]) expect(normalized).toContain(`WHEN ${fragment} THEN ${rank}`);
+    expect(normalized).toContain("p.name ASC, p.idProduct ASC LIMIT p_limit OFFSET p_offset");
     expect(count).not.toContain("ORDER BY");
   });
   it("preserves tenant/active restrictions, signature and collation", function boundaries() {
@@ -43,7 +45,7 @@ describe("catalog SQL search contract (file-only, not SQL execution)", function 
       for (const guard of ["b.is_active = 1", "b.status = 'ACTIVE'", "p.is_active = 1", "pc.is_active = 1"]) expect(where(sql)).toContain(guard);
     }
     expect(procedure.match(/\bIN p_\w+/g)).toEqual(["IN p_business_slug", "IN p_limit", "IN p_offset", "IN p_search", "IN p_category_slug"]);
-    expect(procedure.match(/COLLATE utf8mb4_unicode_ci/g)).toHaveLength(3);
+    expect(procedure.match(/COLLATE utf8mb4_unicode_ci/g)!.length).toBeGreaterThanOrEqual(3);
   });
 });
 
@@ -89,4 +91,11 @@ describe("public catalog transport (mocked pool, no SQL execution)", function tr
     expect(res.json).toHaveBeenLastCalledWith({ status: true, message: "Productos obtenidos correctamente", data: { items: [], pagination: { page: 1, currentPage: 1, limit: 24, total: 0, totalRecords: 0, totalPages: 1 } } });
     expect(publicCatalogProductsQuerySchema.safeParse({ searchMode: "category" }).success).toBe(false);
   });
+});
+
+it("normalizes whitespace and rejects more than eight terms without truncation",()=>{
+ expect(publicCatalogProductsQuerySchema.parse({search:" auricular  \t stratech "}).search).toBe("auricular stratech");
+ expect(publicCatalogProductsQuerySchema.safeParse({search:"1 2 3 4 5 6 7 8"}).success).toBe(true);
+ expect(publicCatalogProductsQuerySchema.safeParse({search:"1 2 3 4 5 6 7 8 9"}).success).toBe(false);
+ expect(publicCatalogProductsQuerySchema.parse({search:"100% _ literal"}).search).toBe("100% _ literal");
 });

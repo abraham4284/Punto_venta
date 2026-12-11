@@ -59,6 +59,15 @@ CREATE PROCEDURE sp_storefront_get_products(
   IN p_category_slug VARCHAR(180) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci
 )
 BEGIN
+  DECLARE v_search VARCHAR(150) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;
+  DECLARE v_pattern VARCHAR(450) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;
+  DECLARE v_tokens LONGTEXT CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;
+  SET v_search = TRIM(REGEXP_REPLACE(COALESCE(p_search, ''), '[[:space:]]+', ' '));
+  SET v_pattern = REPLACE(REPLACE(REPLACE(v_search, '!', '!!'), '%', '!%'), '_', '!_');
+  SET v_tokens = IF(v_search = '', '[]', CONCAT('[', REPLACE(JSON_QUOTE(v_search), ' ', '","'), ']'));
+  IF JSON_LENGTH(v_tokens) > 8 THEN
+    SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'PUBLIC_SEARCH_TOKEN_LIMIT';
+  END IF;
   SELECT
     p.idProduct,
     p.name,
@@ -117,12 +126,10 @@ BEGIN
     AND p.is_active = 1
     AND pc.is_active = 1
     AND (
-      p_search IS NULL
-      OR p_search = ''
-      OR p.name LIKE CONCAT('%', p_search, '%')
-      OR p.description LIKE CONCAT('%', p_search, '%')
-      OR pc.name LIKE CONCAT('%', p_search, '%')
-      OR pc.slug LIKE CONCAT('%', p_search, '%')
+      v_search = '' OR NOT EXISTS (
+        SELECT 1 FROM JSON_TABLE(v_tokens, '$[*]' COLUMNS(term VARCHAR(150) PATH '$')) t
+        WHERE NOT (COALESCE(p.name, '') LIKE CONCAT('%', REPLACE(REPLACE(REPLACE(CONVERT(t.term USING utf8mb4) COLLATE utf8mb4_unicode_ci, '!', '!!'), '%', '!%'), '_', '!_'), '%') ESCAPE '!' OR COALESCE(p.description, '') LIKE CONCAT('%', REPLACE(REPLACE(REPLACE(CONVERT(t.term USING utf8mb4) COLLATE utf8mb4_unicode_ci, '!', '!!'), '%', '!%'), '_', '!_'), '%') ESCAPE '!' OR COALESCE(pc.name, '') LIKE CONCAT('%', REPLACE(REPLACE(REPLACE(CONVERT(t.term USING utf8mb4) COLLATE utf8mb4_unicode_ci, '!', '!!'), '%', '!%'), '_', '!_'), '%') ESCAPE '!' OR COALESCE(pc.slug, '') LIKE CONCAT('%', REPLACE(REPLACE(REPLACE(CONVERT(t.term USING utf8mb4) COLLATE utf8mb4_unicode_ci, '!', '!!'), '%', '!%'), '_', '!_'), '%') ESCAPE '!')
+      )
     )
     AND (
       p_category_slug IS NULL
@@ -131,15 +138,22 @@ BEGIN
     )
   ORDER BY
     CASE
-      WHEN p_search IS NULL OR p_search = '' THEN 100
-      WHEN p.name = p_search THEN 1
-      WHEN pc.name = p_search THEN 2
-      WHEN p.name LIKE CONCAT(p_search, '%') THEN 3
-      WHEN pc.name LIKE CONCAT(p_search, '%') THEN 4
-      WHEN p.name LIKE CONCAT('%', p_search, '%') THEN 5
-      WHEN pc.name LIKE CONCAT('%', p_search, '%') THEN 6
-      WHEN p.description LIKE CONCAT('%', p_search, '%') THEN 7
-      WHEN pc.slug LIKE CONCAT('%', p_search, '%') THEN 8
+      WHEN v_search = '' THEN 100
+      WHEN JSON_LENGTH(v_tokens) > 1 THEN CASE
+        WHEN p.name = v_search THEN 1
+        WHEN p.name LIKE CONCAT(v_pattern, '%') ESCAPE '!' THEN 2
+        WHEN p.name LIKE CONCAT('%', v_pattern, '%') ESCAPE '!' THEN 3
+        WHEN NOT EXISTS (SELECT 1 FROM JSON_TABLE(v_tokens, '$[*]' COLUMNS(term VARCHAR(150) PATH '$')) t WHERE NOT (p.name LIKE CONCAT('%', REPLACE(REPLACE(REPLACE(CONVERT(t.term USING utf8mb4) COLLATE utf8mb4_unicode_ci, '!', '!!'), '%', '!%'), '_', '!_'), '%') ESCAPE '!')) THEN 4
+        WHEN pc.name = v_search THEN 5
+        ELSE 6 END
+      WHEN p.name = v_search THEN 1
+      WHEN pc.name = v_search THEN 2
+      WHEN p.name LIKE CONCAT(v_pattern, '%') ESCAPE '!' THEN 3
+      WHEN pc.name LIKE CONCAT(v_pattern, '%') ESCAPE '!' THEN 4
+      WHEN p.name LIKE CONCAT('%', v_pattern, '%') ESCAPE '!' THEN 5
+      WHEN pc.name LIKE CONCAT('%', v_pattern, '%') ESCAPE '!' THEN 6
+      WHEN p.description LIKE CONCAT('%', v_pattern, '%') ESCAPE '!' THEN 7
+      WHEN pc.slug LIKE CONCAT('%', v_pattern, '%') ESCAPE '!' THEN 8
       ELSE 100
     END,
     p.name ASC,
@@ -159,12 +173,10 @@ BEGIN
     AND p.is_active = 1
     AND pc.is_active = 1
     AND (
-      p_search IS NULL
-      OR p_search = ''
-      OR p.name LIKE CONCAT('%', p_search, '%')
-      OR p.description LIKE CONCAT('%', p_search, '%')
-      OR pc.name LIKE CONCAT('%', p_search, '%')
-      OR pc.slug LIKE CONCAT('%', p_search, '%')
+      v_search = '' OR NOT EXISTS (
+        SELECT 1 FROM JSON_TABLE(v_tokens, '$[*]' COLUMNS(term VARCHAR(150) PATH '$')) t
+        WHERE NOT (COALESCE(p.name, '') LIKE CONCAT('%', REPLACE(REPLACE(REPLACE(CONVERT(t.term USING utf8mb4) COLLATE utf8mb4_unicode_ci, '!', '!!'), '%', '!%'), '_', '!_'), '%') ESCAPE '!' OR COALESCE(p.description, '') LIKE CONCAT('%', REPLACE(REPLACE(REPLACE(CONVERT(t.term USING utf8mb4) COLLATE utf8mb4_unicode_ci, '!', '!!'), '%', '!%'), '_', '!_'), '%') ESCAPE '!' OR COALESCE(pc.name, '') LIKE CONCAT('%', REPLACE(REPLACE(REPLACE(CONVERT(t.term USING utf8mb4) COLLATE utf8mb4_unicode_ci, '!', '!!'), '%', '!%'), '_', '!_'), '%') ESCAPE '!' OR COALESCE(pc.slug, '') LIKE CONCAT('%', REPLACE(REPLACE(REPLACE(CONVERT(t.term USING utf8mb4) COLLATE utf8mb4_unicode_ci, '!', '!!'), '%', '!%'), '_', '!_'), '%') ESCAPE '!')
+      )
     )
     AND (
       p_category_slug IS NULL
