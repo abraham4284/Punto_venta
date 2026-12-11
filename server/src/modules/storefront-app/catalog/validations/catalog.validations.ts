@@ -34,6 +34,8 @@ export const publicCatalogProductsQuerySchema = z
           .string()
           .trim()
           .max(150, "La busqueda no puede superar 150 caracteres")
+          .transform(function collapseSpaces(value){return value.replace(/\s+/g," ");})
+          .refine(function tokenLimit(value){return !value || value.split(" ").length<=8;},"La busqueda no puede superar 8 terminos")
           .optional(),
       )
       .transform(function normalizeSearch(value) {

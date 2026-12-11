@@ -19,7 +19,7 @@ export function timedConnection(connection:PoolConnection):PoolConnection{
 }
 /** Fixed route allowlist; no URL queries, business values, SQL text or keys are logged. */
 export const commercialTiming:RequestHandler=(req,res,next)=>{
- if(!/^\/api\/(sales\/(commercial|commercial-quote|pos\/(products|bundles))|cash-sessions\/current|bundles\/component-products)$/.test(req.path))return next();
+ if(!/^\/api\/(sales\/(commercial|commercial-quote|pos\/(products(?:\/by-barcode)?|bundles))|cash-sessions\/current|bundles\/component-products|public\/catalog\/products)$/.test(req.path))return next();
  const metrics:Metrics={id:randomUUID(),start:performance.now(),durations:new Map(),counts:new Map(),replay:false};
  const json=res.json,send=res.send;let jsonStart:number|null=null;
  res.json=function(this:Response,...args:Parameters<typeof json>){jsonStart=performance.now();return Reflect.apply(json,this,args);};

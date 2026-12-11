@@ -1,7 +1,7 @@
 import {componentProducts} from "../services/component-products.service.js";
 import {userHasPermissionService} from "../../permissions/services/permissions.service.js";
 import {timingController} from "@/helpers/commercial-timing.helper.js";
-import {posCatalog,posReadSchema} from "../services/pos-catalog.service.js";
+import {posCatalog,posReadSchema,posByBarcode,barcodeReadSchema} from "../services/pos-catalog.service.js";
 import type { Request, Response } from "express";
 import { z } from "zod";
 import { getIdempotencyKeyFromRequest, isIdempotencyError } from "@/helpers/idempotency.helper.js";
@@ -104,3 +104,5 @@ export async function componentProductsController(req:Request,res:Response){
  timingController();
  try{const f=posReadSchema.parse(req.query),canCost=req.user!.role==='OWNER'||await userHasPermissionService(req.user!.idBusiness,req.user!.idUser,'commercial.costs.view');res.setHeader('Cache-Control','no-store');return res.json({status:true,data:await componentProducts(req.user!.idBusiness,f,canCost)});}catch(error){return errorResponse(error,res);}
 }
+
+export async function posBarcodeController(req:Request,res:Response){try{const result=await posByBarcode(req.user!.idBusiness,barcodeReadSchema.parse(req.query));res.setHeader("Cache-Control","no-store");res.setHeader("Server-Timing",`pos;dur=${result.metrics.durationMs.toFixed(2)};desc="${result.metrics.queries} queries"`);return res.json({status:true,data:result.data});}catch(error){return errorResponse(error,res);}}

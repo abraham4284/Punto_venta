@@ -1,7 +1,11 @@
 # Roadmap operativo
 
+- [x] F2.6-A backend — POS paginado con stock directo (6→4 queries), ruta exacta barcode (3 con resultado), tokens AND públicos con relevancia y literales. 565 DB-free, gate comercial38 PASS y focal2 PASS, público39 PASS, builds/baseline aprobados. Procedure instalado por operador solo en test y cuerpo verificado. [Evidencia y límites](f2-6a-search-backend-validation.md).
+- [ ] F2.6-A rollout — operador instala procedure mínimo por ambiente y despliega backend coordinado; hosting/volumen real pendiente, sin certificación productiva.
+- [ ] F2.6-B — consumir barcode exacto y UX/caché/cola/30 por página/scroll en fase separada; sin frontend en F2.6-A.
+
 - [x] F2.5 — selector de productos bajo demanda y footer notebook visible; referencia administrativa persistida y CUSTOM_PRICES dual, contrato público2 negociado. Migración011/baseline preparados; operador aplicó011 solo en test y preflight/gate verificó objetos. 588frontend/558backend DB-free, builds/lint acotado, gate39 PASS/1perfil histórico omitido y focal2 PASS aprobados. [Evidencia](f2-5-sales-dual-bundles-validation.md).
-- [ ] F2.5 rollout — aplicar011 en cada ambiente restante con backup y destino verificado, backend→frontend compatibles, migrar consumidor externo antes de solicitar contractVersion2. Sin deploy/Git de escritura; no certificación productiva.
+- [x] F2.5 rollout — F2.5 y catálogo VITRUNO v2 desplegados según brief del operador F2.6-A; sustituye el pendiente anterior. Sin inspección remota independiente de Codex.
 - [ ] Optimización operativa posterior — conservar backlog de latencia/volumen real, sin reabrir F2.4: p95 remoto no certificado.
 
 - [x] F2.4 — buscador local-first con resultados por consulta/contexto y confirmación directa versionada. 575 frontend/551 backend DB-free, builds/lint acotado y gate HTTP/MySQL+navegador38/38 aprobados en loopback/test autorizado. Un POST normal, sin quote/current previo; sin SQL adicional. [Evidencia](f2-4-commercial-performance-validation.md).

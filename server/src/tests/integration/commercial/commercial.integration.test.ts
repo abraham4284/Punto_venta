@@ -336,6 +336,70 @@ describe("F1 commercial HTTP/MySQL gate (operator only)", function gate() {
       const result=await api('post','/sales/commercial-quote',tenant,key).set('Origin',origin).set('X-CSRF-Protection','1').send(input);expect(result.status,result.text).toBe(200);expect(result.headers['server-timing']).toMatch(/http_backend;dur=/);expect(result.headers['server-timing']).toMatch(/serialization;dur=/);expect(result.headers['server-timing']).not.toContain(key);expect(result.headers['server-timing']).not.toContain(p.name);expect(result.headers['timing-allow-origin']).toBe(origin);expect(result.headers['access-control-expose-headers']).toContain('Server-Timing');expect(result.headers['x-operation-id']).not.toBe(key);
       const denied=await api('post','/sales/commercial-quote').set('Origin','https://untrusted.invalid').send(input);expect(denied.headers['access-control-allow-origin']).toBeUndefined();expect(denied.headers['timing-allow-origin']).toBeUndefined();
     });
+    it('F2.6-A exact barcode isolates tenant/deposit, availability, promos and validation',async()=>{
+      const [a,b]=await pair(),barcode='000AB-'+randomUUID().slice(0,8),deposit=tenant.defaultDeposit.idDeposit;
+      await pool.query('UPDATE products SET barcode=? WHERE idBusiness=? AND idProduct=?',[barcode,tenant.business.idBusiness,a.idProduct]);
+      const url=`/sales/pos/products/by-barcode?idDeposit=${deposit}&barcode=${barcode}`;
+      for(const [tier,value]of [['RETAIL',18],['WHOLESALE',14]]as const){const r=await api('post','/product-promotions').send({idProduct:a.idProduct,tier,mode:'FIXED_PRICE',value,enabled:true,published:false});expect(r.status,r.text).toBe(201);}
+      const found=await api('get',url);expect(found.status,found.text).toBe(200);expect(found.headers['cache-control']).toBe('no-store');expect(found.body.data).toMatchObject({found:true,product:{idProduct:a.idProduct,barcode,prices:{retail:{effectivePrice:18},wholesale:{effectivePrice:14}}}});
+      const general=await api('get',`/sales/pos/products?idDeposit=${deposit}&ids=${a.idProduct}`);
+      expect({...general.body.data.items[0],asOf:null}).toEqual({...found.body.data.product,asOf:null});
+      expect((await api('get',url.replace(barcode,barcode.toLowerCase()))).body.data.found).toBe(false);
+      expect((await api('get',url,other)).status).toBe(400);
+      expect((await api('get',`/sales/pos/products/by-barcode?idDeposit=${other.defaultDeposit.idDeposit}&barcode=${barcode}`,other)).body.data).toMatchObject({found:false,product:null});
+      expect((await request(getTestApp()).get('/api'+url)).status).toBe(401);
+      const seller=await createBusinessUserFixture({idBusiness:tenant.business.idBusiness,role:'SELLER',usernamePrefix:runTag});
+      await pool.query("INSERT INTO business_user_permissions(idBusiness,idUser,idPermission,effect,created_by_user_id) SELECT ?,?,idPermission,'DENY',? FROM permissions WHERE code='sales.create'",[tenant.business.idBusiness,seller.idUser,tenant.owner.idUser]);
+      const auth=await loginBusinessTestUser({username:seller.username,password:seller.plainPasswordForTest});expect((await request(getTestApp()).get('/api'+url).set('Cookie',auth.cookies)).status).toBe(403);
+
+      for(const suffix of ['&idBusiness=1','&page=1'])expect((await api('get',url+suffix)).status).toBe(400);
+      expect((await api('get',`/sales/pos/products/by-barcode?idDeposit=${deposit}&barcode=${'x'.repeat(101)}`)).status).toBe(400);
+      await expect(pool.query('UPDATE products SET barcode=? WHERE idBusiness=? AND idProduct=?',[barcode,tenant.business.idBusiness,b.idProduct])).rejects.toMatchObject({code:'ER_DUP_ENTRY'});
+      await pool.query('UPDATE stock SET quantity=0 WHERE idBusiness=? AND idProduct=?',[tenant.business.idBusiness,a.idProduct]);expect((await api('get',url)).body.data.product.stockQuantity).toBe(0);
+      for(const mutation of ["sale_mode='ON_ORDER'","is_active=0"]){await pool.query(`UPDATE products SET ${mutation} WHERE idBusiness=? AND idProduct=?`,[tenant.business.idBusiness,a.idProduct]);expect((await api('get',url)).body.data.found).toBe(false);await pool.query("UPDATE products SET sale_mode='STOCK',is_active=1 WHERE idBusiness=? AND idProduct=?",[tenant.business.idBusiness,a.idProduct]);}
+      await pool.query('UPDATE product_categories SET is_active=0 WHERE idBusiness=? AND idProductCategory=(SELECT idProductCategory FROM products WHERE idBusiness=? AND idProduct=?)',[tenant.business.idBusiness,tenant.business.idBusiness,a.idProduct]);expect((await api('get',url)).body.data.found).toBe(false);
+      await pool.query('UPDATE product_categories SET is_active=1 WHERE idBusiness=?',[tenant.business.idBusiness]);
+    });
+    it('F2.6-A exact barcode preserves UTC promotion boundaries and deposit status',async()=>{
+      const [a]=await pair(),barcode='UTC-'+randomUUID(),deposit=tenant.defaultDeposit.idDeposit;
+      await pool.query('UPDATE products SET barcode=? WHERE idBusiness=? AND idProduct=?',[barcode,tenant.business.idBusiness,a.idProduct]);
+      const start='2027-02-01T00:00:00.000Z',end='2027-02-01T00:01:00.000Z';
+      expect((await api('post','/product-promotions').send({idProduct:a.idProduct,tier:'RETAIL',mode:'FIXED_PRICE',value:18,enabled:true,startsAt:start,endsAt:end})).status).toBe(201);
+      const clock=vi.spyOn(operationClock,'operationNow');
+      try{for(const [instant,expected,next]of [['2027-01-31T23:59:59.000Z',20,start],[start,18,end],[end,20,null]]as const){clock.mockReturnValue(new Date(instant));const r=await api('get',`/sales/pos/products/by-barcode?idDeposit=${deposit}&barcode=${barcode}`);expect(r.status,r.text).toBe(200);expect(r.body.data.product.prices.retail.effectivePrice).toBe(expected);expect(r.body.data).toMatchObject({asOf:instant,nextPriceChangeAt:next});}}
+      finally{clock.mockRestore();}
+      const inactive=await createDepositFixture(tenant.business.idBusiness);await pool.query('UPDATE deposits SET is_active=0 WHERE idBusiness=? AND idDeposit=?',[tenant.business.idBusiness,inactive.idDeposit]);expect((await api('get',`/sales/pos/products/by-barcode?idDeposit=${inactive.idDeposit}&barcode=${barcode}`)).body.code).toBe('DEPOSIT_UNAVAILABLE');
+    });
+    it.runIf(process.env.F26A_PROFILE==='true')('F2.6-A search baseline/profile without economic writes',async()=>{
+      const report:{label:string;fixtureSize:number;cases:unknown[];plans:unknown[]}= {label:process.env.F26A_LABEL??'current',fixtureSize:150,cases:[],plans:[]};
+      const category=await createProductCategoryFixture(tenant.business.idBusiness),ids:number[]=[];
+      await pool.query("UPDATE product_categories SET name='Auriculares',slug='auriculares' WHERE idBusiness=? AND idProductCategory=?",[tenant.business.idBusiness,category.idProductCategory]);
+      for(let i=0;i<150;i++){const p=await createProductFixture({idBusiness:tenant.business.idBusiness,idProductCategory:category.idProductCategory,idDeposit:tenant.defaultDeposit.idDeposit,quantity:10,namePrefix:i<30?'Auricular Bluetooth Stratech':'Base QA'});ids.push(p.idProduct);}
+      await pool.query("UPDATE products SET barcode='000AB-01',name='Auricular Bluetooth Stratech' WHERE idBusiness=? AND idProduct=?",[tenant.business.idBusiness,ids[0]]);
+      const urls=[['pos-search',`/sales/pos/products?idDeposit=${tenant.defaultDeposit.idDeposit}&search=Auricular&limit=30`],['legacy-barcode',`/sales/pos/products?idDeposit=${tenant.defaultDeposit.idDeposit}&search=000AB-01&limit=100`],['public-single','/public/catalog/products?search=Stratech'],['public-multiple','/public/catalog/products?search=auricular%20stratech'],['public-category','/public/catalog/products?search=Stratech&categorySlug=auriculares'],['public-empty','/public/catalog/products?search=zz-no-match']];
+      if(process.env.F26A_LABEL!=='before')urls.push(['exact-barcode',`/sales/pos/products/by-barcode?idDeposit=${tenant.defaultDeposit.idDeposit}&barcode=000AB-01`]);
+      if(report.label!=='before'){
+        const url=`/sales/pos/products?idDeposit=${tenant.defaultDeposit.idDeposit}&search=Base%20QA&limit=100`,first=await api('get',url),second=await api('get',url+'&page=2');
+        expect(first.status,first.text).toBe(200);expect(first.body.data.items).toHaveLength(100);expect(second.body.data.items).toHaveLength(20);expect(first.body.data.pagination).toMatchObject({totalRecords:120,totalPages:2});
+        expect(new Set([...first.body.data.items,...second.body.data.items].map((p:{idProduct:number})=>p.idProduct)).size).toBe(120);
+        expect((await api('get',url.replace('limit=100','limit=101'))).status).toBe(400);
+      }
+
+      const {performance}=await import('node:perf_hooks');
+      for(const [name,url]of urls){for(let i=0;i<6;i++){const start=performance.now(),r=await api('get',url);expect(r.status,r.text).toBe(200);if(i>0)report.cases.push({name,sample:i,httpMs:performance.now()-start,bytes:Buffer.byteLength(r.text),timing:r.headers['server-timing'],count:r.body.data?.items?.length??(r.body.data?.product?1:0)});}}
+      const [index]=await pool.query<RowDataPacket[]>("SHOW INDEX FROM products WHERE Key_name='uk_product_business_barcode'");expect(index.map(i=>i.Column_name)).toEqual(['idBusiness','barcode']);expect(index.every(i=>Number(i.Non_unique)===0)).toBe(true);
+      const [plan]=await pool.query<RowDataPacket[]>('EXPLAIN SELECT p.idProduct FROM products p WHERE p.idBusiness=? AND p.barcode=?',[tenant.business.idBusiness,'000AB-01']);report.plans.push({kind:'existing-barcode-index',plan});expect(plan[0].key).toBe('uk_product_business_barcode');
+      if(report.label!=='before'){
+        const source=readFileSync(new URL('../../../db/procedures/storefront_catalog.sql',import.meta.url),'utf8').split('CREATE PROCEDURE sp_storefront_get_products(')[1].split('END$$')[0];
+        const select=source.slice(source.indexOf('  SELECT\n'),source.indexOf('  SELECT COUNT(DISTINCT'));
+        for(const search of ['Stratech','auricular stratech','']){
+          const values:Record<string,unknown>={v_search:search,v_pattern:search,v_tokens:JSON.stringify(search?search.split(' '):[]),p_business_slug:tenant.business.slug,p_limit:24,p_offset:0,p_category_slug:null},args:unknown[]=[];
+          const sql=select.trim().replace(/\b(v_search|v_pattern|v_tokens|p_business_slug|p_limit|p_offset|p_category_slug)\b/g,key=>{args.push(values[key]);return '?';});
+          const [plan]=await pool.query<RowDataPacket[]>('EXPLAIN '+sql,args);report.plans.push({kind:'public-page',search,plan});expect(plan.length).toBeGreaterThan(0);
+        }
+      }
+      if(process.env.F22_QA_ROOT){mkdirSync(process.env.F22_QA_ROOT,{recursive:true});writeFileSync(`${process.env.F22_QA_ROOT}/search-${report.label}.json`,JSON.stringify(report,null,2));}
+    },120000);
     it.runIf(process.env.F25_FOCUSED==='true')('F2.5 reference omission/null/tenant and economic revision are safe',async()=>{
       const [a,b]=await pair(),ref=await createDepositFixture(tenant.business.idBusiness,'Reference QA'),first=await createBundle([a.idProduct,b.idProduct],{idReferenceDeposit:tenant.defaultDeposit.idDeposit});
       const next=await api('put','/bundles/'+first.id).send({...first.payload,idReferenceDeposit:ref.idDeposit});expect(next.status,next.text).toBe(200);expect(next.body.data.idReferenceDeposit).toBe(ref.idDeposit);expect(next.body.data.revision).toBe(1);
