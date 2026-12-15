@@ -1,3 +1,5 @@
+import {purchaseMath} from "../helpers/purchase-math.helper";
+import {useRestockCartStore} from "../../stock/store/restockCart.store";
 import { useCallback, useMemo, useRef, useState } from "react";
 import type { AxiosError } from "axios";
 import { toast } from "react-hot-toast";
@@ -76,18 +78,8 @@ export const usePurchases = () => {
   const submitLockRef = useRef(false);
   const currentPurchaseIdempotencyKeyRef = useRef<string | null>(null);
 
-  const totals = useMemo(() => {
-    const subtotal = cart.reduce((acc, item) => acc + item.quantity * item.unitPrice, 0);
-    const discountTotal = cart.reduce((acc, item) => acc + item.discountAmount, 0);
-    const total = Math.max(subtotal - discountTotal, 0);
-
-    return {
-      subtotal: Number(subtotal.toFixed(2)),
-      discountTotal: Number(discountTotal.toFixed(2)),
-      total: Number(total.toFixed(2)),
-    };
-  }, [cart]);
-
+  const globalDiscount=usePurchaseCartStore(s=>s.globalDiscount);
+  const totals=useMemo(()=>purchaseMath(cart,globalDiscount),[cart,globalDiscount]);
   const fetchPurchases = useCallback(async (nextFilters?: PurchaseFilters) => {
     try {
       const requestFilters = nextFilters ?? initialFilters;
@@ -139,6 +131,7 @@ export const usePurchases = () => {
       };
     }
 
+    const submitScope=usePurchaseCartStore.getState();
     submitLockRef.current = true;
     currentPurchaseIdempotencyKeyRef.current =
       currentPurchaseIdempotencyKeyRef.current ?? createIdempotencyKey();
@@ -147,12 +140,14 @@ export const usePurchases = () => {
       setSaving(true);
       setFieldErrors([]);
       setError(null);
-      const response = await createPurchaseApi(
-        payload,
-        currentPurchaseIdempotencyKeyRef.current,
-      );
-      currentPurchaseIdempotencyKeyRef.current = null;
-      clearCart();
+      const store=usePurchaseCartStore.getState();
+      if(!navigator.locks)throw Error('Este navegador no permite el bloqueo de registro entre pestañas. Usá un navegador compatible.');
+      const outcome=await navigator.locks.request(`cajora-purchase-submit:${store.idBusiness}:${store.idUser}`,async()=>{const active=usePurchaseCartStore.getState();if(active.idBusiness!==store.idBusiness||active.idUser!==store.idUser)throw Error('Cambió la sesión.');const attempt=active.begin(payload);return {response:await createPurchaseApi(attempt.payload,attempt.key),key:attempt.key};});
+      const active=usePurchaseCartStore.getState();if(active.idBusiness!==store.idBusiness||active.idUser!==store.idUser||active.attempt?.key!==outcome.key)return {status:false,message:'La respuesta corresponde a otra sesión. Revisá el historial del negocio original.'};
+      const response=outcome.response;
+      currentPurchaseIdempotencyKeyRef.current=null;
+      const receipt=usePurchaseCartStore.getState().complete();
+      if(receipt)useRestockCartStore.getState().consume(receipt.planId,receipt.lines);
 
       return {
         status: true,
@@ -162,9 +157,9 @@ export const usePurchases = () => {
       const result = getApiErrors(error, "No se pudo registrar la compra");
       const axiosError = error as AxiosError<ApiErrorResponse>;
 
-      if (axiosError.response) {
-        currentPurchaseIdempotencyKeyRef.current = null;
-      }
+      const status=axiosError.response?.status;
+      const active=usePurchaseCartStore.getState();
+      if(active.authorized&&active.idBusiness===submitScope.idBusiness&&active.idUser===submitScope.idUser&&active.attempt){try{if(status&&status<500&&status!==408&&status!==429&&status!==409){currentPurchaseIdempotencyKeyRef.current=null;active.reject();}else active.uncertain();}catch{/* Preserve the frozen attempt if storage revision changed. */}}
 
       setError(result.message);
       setFieldErrors(result.errors);

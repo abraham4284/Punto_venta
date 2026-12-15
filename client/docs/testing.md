@@ -78,3 +78,9 @@ Suite comercial ampliada: 100 pruebas persistentes; todas las suites `scripts/*.
 `node --test scripts/pos-search-scanner.test.mjs` valida19 casos de transporte exacto/FIFO/límites/cancelación/frescura/residual con TypeScript/node:test existentes, sin DB/red. `node --test scripts/*.test.mjs`:607 PASS al cerrar Cajora B1–B3. Build y lint acotado a fuentes modificadas/test PASS; harness JSX excluido por config ESLint existente.
 
 `scripts/f26b-pos-qa.html` es entrada aislada con adaptador Axios sintético: modo normal prueba hooks/componentes y checkout fixture; `?full=1` monta CreateSalePage real con maestros simulados. No importado por router/productivo, no API/DB real. Chrome/CDP verificó16+5 escenarios y matriz responsive; métricas separan retraso artificial/local de hosting. [Evidencia y límites](../../docs/f2-6b-pos-frontend-validation.md). catalogo-web/B4 requiere su propio workspace. La autorización de gate A no se transfiere a B; nuevo gate HTTP/MySQL B no ejecutado.
+
+## F2.7 — Planificación y compra editable
+
+`node --test scripts/purchase-planning.test.mjs`:31 casos DB-free de presupuestos/centavos/precisión, migración/autorización/storage/revisión, transferencia/reconciliación y cleanup parcial/replay. `node --test scripts/*.test.mjs`:638 PASS (incluye las31, no sumar doble). Restock.test.mjs actualiza fixtures de auth/storage y expectativas justificadas por contrato2 decimales y unitType aditivo, conservando regresiones.
+
+Build y lint acotado aprobados. Harness temporal con stores/componentes/auth/usePurchases reales y Axios simulado:9 grupos Chrome, responsive yPDF de listas; sin API/DB ni compra real. Artefactos fuera del repo, harness retirado. [Informe, límites y verificación manual QA sin registrar](../../docs/f2-7-restock-purchase-planning-validation.md).

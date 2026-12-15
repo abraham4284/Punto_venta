@@ -43,12 +43,12 @@ const normalizeSessionUser = (user: BusinessSessionUser): BusinessSessionUser =>
 };
 
 const clearLegacyBusinessToken = (): void => {
-  localStorage.removeItem(LEGACY_BUSINESS_TOKEN_KEY);
+  try{localStorage.removeItem(LEGACY_BUSINESS_TOKEN_KEY);}catch{/* Auth reset must still clear memory when storage is unavailable. */}
 };
 
 const clearBusinessStores = (): void => {
   clearLegacyBusinessToken();
-  usePurchaseCartStore.getState().clearCart();
+  usePurchaseCartStore.getState().reset();
   useRestockCartStore.getState().reset();
   useBusinessSubscriptionStore.getState().clearSubscription();
 };
@@ -316,3 +316,13 @@ export const useAuthStore = create<AuthState>((set, get) => ({
     });
   },
 }));
+
+// Local planning data is never hydrated before the authenticated scope and permissions exist.
+useAuthStore.subscribe((next,previous)=>{
+ const user=next.status==='authenticated'?next.user:null,old=previous.user;
+ if(!user){if(old&&next.status==='unauthenticated'){useRestockCartStore.getState().reset();usePurchaseCartStore.getState().reset();}return;}
+ const allowed=(permission:string)=>user.role==='OWNER'||user.permissions.includes(permission);
+ useRestockCartStore.getState().authorize(user.idBusiness,user.idUser,allowed('stock.view_critical'));
+ usePurchaseCartStore.getState().authorize(user.idBusiness,user.idUser,allowed('purchases.create')&&['products.view','stock.view','stock.view_critical','purchases.view'].some(allowed));
+ const receipt=usePurchaseCartStore.getState().receipt;if(receipt&&allowed('stock.view_critical'))useRestockCartStore.getState().consume(receipt.planId,receipt.lines);
+});
