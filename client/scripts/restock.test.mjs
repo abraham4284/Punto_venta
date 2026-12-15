@@ -31,10 +31,12 @@ const compile = (file) => {
 };
 
 const memory = new Map();
+const localMemory=new Map();
+globalThis.localStorage={getItem:k=>localMemory.get(k)??null,setItem:(k,v)=>localMemory.set(k,v),removeItem:k=>localMemory.delete(k)};
 globalThis.sessionStorage = { getItem: (key) => memory.get(key) ?? null, setItem: (key, value) => memory.set(key, value), removeItem: (key) => memory.delete(key) };
 const storeUrl = compile(resolve(stock, "store/restockCart.store.ts"));
 let reloadCount = 0;
-const fresh = async () => (await import(`${storeUrl}#${reloadCount++}`)).useRestockCartStore;
+const fresh=async(authorize=true)=>{const store=(await import(`${storeUrl}#${reloadCount++}`)).useRestockCartStore;if(authorize)store.getState().authorize(7,8,true);return store;};
 const store = await fresh();
 const { restockQuantity, restockSnapshot, restockKey } = await import(compile(resolve(stock, "helpers/restock.helpers.ts")));
 const { RestockSheet } = await import(compile(resolve(stock, "components/critical/RestockPrintDocument.tsx")));
@@ -58,7 +60,7 @@ test("initial quantity uses shortage or one, with decimal subtraction normalized
   assert.equal(restockSnapshot({ ...row, unitType: "KG", quantity: .1, stockMin: .3 }).purchaseQuantity, .2);
 });
 test("accumulates categories/deposits without duplicates or overwriting edited snapshots", () => {
-  store.getState().reset();
+  store.getState().reset();store.getState().authorize(7,8,true);
   assert.equal(store.getState().add(7, 8, [row, { ...row, idProduct: 5, categoryName: "Tecnología" }]), 2);
   store.getState().edit(restockKey(row), "12");
   assert.equal(store.getState().add(7, 8, [{ ...row, quantity: 0 }, { ...row, idDeposit: 3, categoryName: "Iluminación" }]), 1);
@@ -66,10 +68,10 @@ test("accumulates categories/deposits without duplicates or overwriting edited s
   assert.equal(store.getState().items[0].purchaseQuantity, 12);
   assert.equal(store.getState().items[0].currentStock, 1);
 });
-test("invalid drafts remain visible, UNIT requires integer, measured units allow three decimals", () => {
+test("invalid drafts remain visible, UNIT requires integer, measured units follow actual purchase SQL precision (two decimals)", () => {
   for (const draft of ["", "0", "-1", "NaN", "Infinity", "1.5", "1e2", "9007199254740992"]) assert.equal(restockQuantity(draft, "UNIT"), null, draft);
-  for (const draft of ["0.001", "1,125", "12.3"]) assert.ok(restockQuantity(draft, "KG") > 0);
-  assert.equal(restockQuantity("1.1234", "KG"), null);
+  for (const draft of ["0.01", "1,12", "12.3"]) assert.ok(restockQuantity(draft, "KG") > 0);
+  assert.equal(restockQuantity("1.1234", "KG"), null);assert.equal(restockQuantity("1.123", "KG"), null);
   store.getState().edit(restockKey(row), "1.5");
   assert.equal(store.getState().items[0].quantityDraft, "1.5");
   assert.equal(store.getState().items[0].purchaseQuantity, null);
@@ -90,15 +92,15 @@ test("tenant/user change clears previous cart, cross-tenant rows are rejected, l
   assert.equal(isolated.getState().add(9, 8, [row]), 0);
   isolated.getState().add(7, 8, [row]); isolated.getState().ensureSession(7, 99);
   assert.equal(isolated.getState().items.length, 0);
-  isolated.getState().reset(); assert.equal((await fresh()).getState().idBusiness, null);
+  isolated.getState().reset(); assert.equal((await fresh(false)).getState().idBusiness, null);
 });
-test("corrupt, incompatible, mixed-tenant, inconsistent and duplicate storage is discarded", async () => {
+test("corrupt/incompatible legacy storage stays intact and cannot expose invalid lines", async () => {
   for (const value of ["{bad", JSON.stringify({ version: 2, items: [] }),
     JSON.stringify({ version: 1, idBusiness: 9, idUser: 8, items: [restockSnapshot(row)] }),
     JSON.stringify({ version: 1, idBusiness: 7, idUser: 8, items: [restockSnapshot(row), restockSnapshot(row)] }),
     JSON.stringify({ version: 1, idBusiness: 7, idUser: 8, items: [{ ...restockSnapshot(row), purchaseQuantity: 10 }] })]) {
-    memory.set("cajora-restock-cart", value); assert.equal((await fresh()).getState().items.length, 0);
-    assert.equal(memory.has("cajora-restock-cart"), false);
+    localMemory.clear();memory.set("cajora-restock-cart", value); assert.equal((await fresh()).getState().items.length, 0);
+    assert.equal(memory.has("cajora-restock-cart"), true);
   }
 });
 test("printed snapshot shows edited quantities, categories, deposit, photos and safe names", () => {
@@ -121,22 +123,23 @@ test("photo preparation completes on load, error, timeout and cancellation", asy
 });
 
 test("disabled storage keeps the current in-memory cart usable", async () => {
-  const original = globalThis.sessionStorage;
+  const original = globalThis.sessionStorage, originalLocal=globalThis.localStorage;
   globalThis.sessionStorage = { getItem() { throw Error("disabled"); }, setItem() { throw Error("disabled"); }, removeItem() { throw Error("disabled"); } };
+  globalThis.localStorage=globalThis.sessionStorage;
   try {
     const unavailable = await fresh();
     assert.equal(unavailable.getState().items.length, 0);
     assert.equal(unavailable.getState().add(7, 8, [row]), 1);
     unavailable.getState().edit(restockKey(row), "8");
     assert.equal(unavailable.getState().items[0].purchaseQuantity, 8);
-  } finally { globalThis.sessionStorage = original; }
+  } finally { globalThis.sessionStorage = original;globalThis.localStorage=originalLocal; }
 });
 
 test("purchase mappings and both Excel datasets preserve quantity/cost and escaped export", async () => {
   const helper = await import(compile(resolve(stock, "helpers/restock-excel.helper.ts")));
   assert.equal(helper.mapCriticalItemToProduct(row).categoryName, row.categoryName);
   assert.deepEqual(helper.mapCriticalItemToCartItem(row), {
-    idProduct: 4, productName: row.productName, barcode: "123", imageUrl: row.imageUrl,
+    unitType:"UNIT",idProduct: 4, productName: row.productName, barcode: "123", imageUrl: row.imageUrl,
     idDeposit: 2, depositName: "Local", quantity: 3, unitPrice: 10, discountAmount: 0, subtotal: 30,
   });
   const originalCreate = URL.createObjectURL, originalRevoke = URL.revokeObjectURL;

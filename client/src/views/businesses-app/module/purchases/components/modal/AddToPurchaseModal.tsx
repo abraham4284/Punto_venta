@@ -1,3 +1,5 @@
+import {usePurchaseCartStore} from "../../store/purchaseCart.store";
+import {purchaseQuantity,amount} from "../../helpers/purchase-math.helper";
 import { useMemo, useState } from "react";
 import Decimal from "decimal.js";
 import { PackagePlus } from "lucide-react";
@@ -110,6 +112,7 @@ const AddToPurchaseModalContent = ({
   onClose,
   onConfirm,
 }: AddToPurchaseModalContentProps) => {
+  const locked=usePurchaseCartStore(s=>!!s.attempt||s.conflict||!s.authorized);
   const [formState, setFormState] = useState<FormState>(() => ({
     ...defaultFormState,
     quantity: defaultQuantity && defaultQuantity > 0 ? String(defaultQuantity) : "1",
@@ -164,13 +167,13 @@ const AddToPurchaseModalContent = ({
     );
 
     if (!idDeposit) nextErrors.idDeposit = "Selecciona un deposito";
-    if (!Number.isFinite(quantity) || quantity <= 0) {
-      nextErrors.quantity = "La cantidad debe ser mayor a cero";
+    if (purchaseQuantity(formState.quantity,product.unitType)===null) {
+      nextErrors.quantity = "Cantidad positiva hasta 1.000.000, UNIT entera y otras unidades hasta dos decimales";
     }
     if (product.unitType === "UNIT" && !Number.isInteger(quantity)) {
       nextErrors.quantity = "Los productos por unidad deben ser enteros";
     }
-    if (!Number.isFinite(unitPrice) || unitPrice <= 0) {
+    if (amount(formState.unitPrice)===null) {
       nextErrors.unitPrice = "El costo unitario debe ser mayor a cero";
     }
     if (!Number.isFinite(discountPercent) || discountPercent < 0) {
@@ -188,7 +191,9 @@ const AddToPurchaseModalContent = ({
     const deposit = activeDeposits.find((item) => item.idDeposit === idDeposit);
     const subtotal = roundMoney(grossSubtotal.minus(discountAmount));
 
+    if(locked)return;
     onConfirm({
+      unitType:product.unitType,
       idProduct: product.idProduct,
       productName: product.name,
       barcode: product.barcode,
@@ -267,8 +272,8 @@ const AddToPurchaseModalContent = ({
                 <Label>Cantidad</Label>
                 <Input
                   type="number"
-                  min={product.unitType === "UNIT" ? "1" : "0.001"}
-                  step={product.unitType === "UNIT" ? "1" : "0.001"}
+                  min={product.unitType === "UNIT" ? "1" : "0.01"}
+                  step={product.unitType === "UNIT" ? "1" : "0.01"}
                   value={formState.quantity}
                   onChange={(event) =>
                     handleValueChange("quantity", event.target.value)
@@ -329,7 +334,7 @@ const AddToPurchaseModalContent = ({
           <Button type="button" variant="outline" onClick={handleClose}>
             Cancelar
           </Button>
-          <Button type="button" onClick={handleSubmit}>
+          <Button type="button" disabled={locked} onClick={handleSubmit}>
             <PackagePlus className="mr-2 h-4 w-4" />
             Agregar al carrito
           </Button>

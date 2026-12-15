@@ -38,7 +38,6 @@ export const CreatePurchasePage = () => {
     fieldErrors,
     addToCart,
     removeFromCart,
-    clearCart,
     submitPurchase,
     resetPurchases,
   } = usePurchases();
@@ -101,7 +100,6 @@ export const CreatePurchasePage = () => {
     }
 
     toast.success(result.message);
-    clearCart();
     return true;
   };
 

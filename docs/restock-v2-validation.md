@@ -1,5 +1,7 @@
 # Reposición 2.0 — implementación y validación
 
+Antecedente histórico: F2.7 reemplaza storage de sesión v1 y corrige precisión a2 decimales según SQL; ver [estado y migración actuales](f2-7-restock-purchase-planning-validation.md).
+
 > El registro de implementación se conserva como evidencia histórica. Ver el estado operativo vigente en «Actualización operativa posterior — 2026-11-29», al final.
 
 Fecha: 2026-11-29. Base: `9718c51`, rama `dev`. Implementación validada sin DB y en navegador con fixtures; instalación SQL y smoke real pendientes. No se cambió de rama ni se ejecutaron operaciones Git de escritura.

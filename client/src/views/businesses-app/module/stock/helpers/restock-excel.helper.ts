@@ -78,6 +78,7 @@ export const mapCriticalItemToCartItem = (
   const subtotal = roundMoney(new Decimal(quantity).mul(item.priceCost));
 
   return {
+    unitType:item.unitType,
     idProduct: item.idProduct,
     productName: item.productName,
     barcode: item.barcode,

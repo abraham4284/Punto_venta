@@ -82,7 +82,7 @@ Ambas rutas ordenan por nombre de producto, nombre de depósito e `idStock`. Dev
 
 Cada fila conserva campos anteriores (incluido `imageUrl`) y agrega `idProductCategory: number | null`, `categoryName: string | null`. Joins y filtros se limitan al negocio autenticado. Una categoría ajena no habilita datos de otro negocio. `CRITICAL_ZERO` sigue teniendo precedencia sobre `CRITICAL_EQUAL` cuando ambos valores son cero.
 
-El carrito de reposición es local a la sesión de pestaña y no tiene API ni tablas. Es independiente de filtros, selección temporal y PurchaseCart. Deduplica por producto/depósito, conserva snapshots al agregar y no suma ni reemplaza cantidades ya editadas. Imprime todo el carrito mediante el diálogo del navegador, con espera acotada de imágenes. [Implementación y validación](restock-v2-validation.md).
+El carrito de reposición es un borrador local sin API/tablas, independiente de filtros y selección temporal. Desde F2.7 persiste por negocio/usuario en localStorage v2, incluye costos/presupuesto y se vincula de forma reconciliable con PurchaseCart; la evidencia de [Reposición 2.0](restock-v2-validation.md) conserva el diseño v1 histórico. Deduplica por producto/depósito y no reemplaza snapshots editados al agregar resultados.
 
 ## T1 — Transferencia múltiple de stock
 
@@ -335,3 +335,13 @@ No agrega endpoints ni payloads económicos. Modal envía idDeposit/search/page/
 Scanner usa PosBarcodeResult discriminado de A con solo idDeposit/barcode string, case/ceros conservados y sin fallback genérico. FIFO32 incluyendo activa, cada lectura es una unidad, dedupe solo de lookup. Entidades frescas activas STOCK del mismo depósito pueden resolver localmente; no confiar en products sin frescura. Reset, contexto, caja, commit y desmontaje invalidan intenciones; se anuncian descartes y no se confirma con cola pendiente. No hay POST quote por agregado/cantidad; la validación económica final v3 sigue en servidor.
 
 B4 de catálogo queda fuera de este checkout; su contrato público A no cambió. [Evidencia y límites](f2-6b-pos-frontend-validation.md) · [Traspaso VITRUNO](f2-6b-vitruno-handoff.md).
+
+## F2.7 — Planificación local de reposición y compra
+
+No cambia API/SQL. PurchaseCartItem incluye unitType desde todos los productores. Cantidades UNIT enteras y otras hasta2 decimales según DECIMAL(18,2) del procedure; borradores v1 de3 decimales se conservan como texto para corrección explícita. Máximo100 detalles. Precio/descuento/subtotal monetarios2 decimales; header bruto=round(sum(q×c)), descuento=sum(descuentos distribuidos), total=bruto−descuento; cada físico redondea su neto. Helper Decimal común para store/hook/modal/impresión y presupuesto; global sobre netos de descuentos fijos con restos en centavos determinísticos. Se muestran ajustes de redondeo cuando corresponden.
+
+Preparar/editar/imprimir/transferir no emite POST de compra. Presupuesto positivo obligatorio solo para reposición y reconocimiento actualizado de exceso antes de emitir/transferir/finalizar con vínculo; es control local, no autorización financiera del servidor. No exige presupuesto para compras normales.
+
+Storage versionado por business/user, validado e hidratado tras autenticación/permisos existentes (stock.view_critical y purchases.create respectivamente). Cierre de navegador conserva; logout/revocación elimina scope. V1 sessionStorage migra conservando cantidades/snapshots, costo desconocido y presupuesto sin definir. Carrito de compra completo y metadata compartida persisten para recuperar el vínculo, no como historial backend ni sincronización entre equipos.
+
+Transferencia atómica local por planId/revisión/contribuciones, repetición no suma; coincidencias y cambios manuales requieren preview/decisión. Tras éxito/replay se consume únicamente parte vinculada realmente recibida y sin modificaciones posteriores del plan. Registro incierto conserva UUID/payload inmutable; recarga no reenvía y UI bloquea edición hasta retry explícito de ese intento. Marcador de éxito permite repetir limpieza local sin restaurar una compra ya registrada. Revisión de storage/eventos y Web Locks reducen riesgo entre pestañas, sin garantía transaccional de localStorage. Backend mantiene autoridad de tenant, compras e idempotencia. [Pruebas, política y rollback](f2-7-restock-purchase-planning-validation.md).

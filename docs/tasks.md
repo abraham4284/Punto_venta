@@ -1,5 +1,9 @@
 # Roadmap operativo
 
+- [x] F2.7 — bloques A–E: presupuesto/costos de reposición, persistencia local v2 autorizada/migración v1, edición compartida de compras, impresión A4 con fotos y transferencia reconciliable.638 tests frontend (31 nuevos incluidos), build/lint acotado y9 grupos Chrome con API simulada aprobados. Sin backend/SQL/DB real. [Evidencia](f2-7-restock-purchase-planning-validation.md).
+- [ ] F2.7 rollout — revisión del operador, smoke autenticado autorizado, backup de claves locales legítimas y despliegue coordinado; no validación productiva ni impresión física.
+- [x] F2.6 POS Cajora — desplegado según operador al iniciar F2.7. No consulta remota nueva ni cierre inferido de catalogo-web/B4.
+
 - [x] F2.6-A backend — POS paginado con stock directo (6→4 queries), ruta exacta barcode (3 con resultado), tokens AND públicos con relevancia y literales. 565 DB-free, gate comercial38 PASS y focal2 PASS, público39 PASS, builds/baseline aprobados. Procedure instalado por operador solo en test y cuerpo verificado. [Evidencia y límites](f2-6a-search-backend-validation.md).
 - [x] F2.6-A SQL — DB Local/Test/Producción sincronizadas según brief del operador F2.6-B; no nueva inspección DB por Codex. QA PR211/API SUCCESS informados; no se infiere master desplegado.
 - [ ] F2.6-A rollout backend/master — confirmar versión compatible antes de frontend B; hosting/volumen real y smoke remoto pendientes.
