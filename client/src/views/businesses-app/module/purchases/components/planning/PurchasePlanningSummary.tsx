@@ -1,0 +1,13 @@
+import {approveBudget} from "../../helpers/budget-approval.helper";
+import {formatCurrency} from "@/helpers/formatCurrency";
+import {Button} from "@/components/ui/button";
+import {usePurchaseCartStore} from "../../store/purchaseCart.store";
+import {useAuthStore} from "../../../auth/store/auth.store";
+import {purchaseMath} from "../../helpers/purchase-math.helper";
+import {BudgetSummary} from "./BudgetSummary";
+import {PlanningPrintDialog} from "../../../stock/components/critical/RestockPrintDialog";
+import type {PurchaseCartItem} from "../../types";
+export const PurchasePlanningSummary=({cart}:{cart:PurchaseCartItem[]})=>{const store=usePurchaseCartStore(),user=useAuthStore(s=>s.user),math=purchaseMath(cart,store.globalDiscount),valid=math.valid&&!Object.keys(store.errors).length;
+ return <div className="space-y-2 text-sm"><p>Bruto: {formatCurrency(math.subtotal)} · Descuento de líneas: {formatCurrency(math.itemDiscount)} · General: {formatCurrency(math.globalDiscount)}</p>{math.roundingAdjustment!==0&&<p>Ajuste de redondeo del total: {formatCurrency(math.roundingAdjustment)}</p>}<strong>Total del borrador: {valid?formatCurrency(math.total):'Corregí los datos para calcular el total'}</strong>{store.link&&<><p>Presupuesto del plan de reposición {store.link.plan.planId.slice(0,8)}</p><BudgetSummary budget={store.link.plan.budget} total={math.total} complete={valid}/></>}{store.warning&&<p role="alert">{store.warning}</p>}{store.conflict&&<Button variant="outline" onClick={()=>{if(window.confirm('Recuperar la última versión persistida del carrito, sin registrar.'))store.reload();}}>Recargar carrito</Button>}{store.attempt&&<p role="alert">Resultado pendiente: las líneas están bloqueadas. Solo se reintentará la misma clave y payload. No registres otra compra para reemplazarla.</p>}
+ <PlanningPrintDialog disabled={!valid||!store.authorized||!!store.attempt||store.conflict} label="Imprimir / Guardar PDF de compra" makeReport={()=>{if(store.link&&!approveBudget(store.link.plan.budget,math.total))return null;return {kind:'purchase',businessName:user?.businessName??'Cajora',createdAt:new Date(),budget:store.link?.plan.budget,supplier:store.supplier==='none'?'Sin seleccionar':store.supplierName||`Proveedor #${store.supplier}`,observation:store.observation,purchaseTotals:math,items:cart.map(p=>({idBusiness:user?.idBusiness??0,idProduct:p.idProduct,idDeposit:p.idDeposit,unitType:p.unitType,productName:p.productName,barcode:p.barcode,imageUrl:p.imageUrl,idProductCategory:null,categoryName:null,depositName:p.depositName,currentStock:0,stockMin:0,shortageQuantity:0,purchaseQuantity:p.quantity,quantityDraft:String(p.quantity),costDraft:String(p.unitPrice),referenceCost:null,costCheckedAt:null}))};}}/></div>;
+};

@@ -1,74 +1,30 @@
-import { create } from "zustand";
-import { z } from "zod";
-import { PRODUCT_UNIT_TYPES } from "../../products/types/products.types";
-import type { CriticalStockReportResponse } from "../types/stock.types";
-import { restockKey, restockQuantity, restockSnapshot } from "../helpers/restock.helpers";
-import type { RestockItem } from "../helpers/restock.helpers";
-
-const storageKey = "cajora-restock-cart";
-const id = z.number().int().positive().safe();
-const itemSchema = z.object({
-  idBusiness: id, idProduct: id, idDeposit: id, productName: z.string(), barcode: z.string().nullable(),
-  imageUrl: z.string().nullable(), idProductCategory: id.nullable(), categoryName: z.string().nullable(),
-  depositName: z.string(), unitType: z.enum(PRODUCT_UNIT_TYPES),
-  currentStock: z.number(), stockMin: z.number(), shortageQuantity: z.number().nonnegative(),
-  purchaseQuantity: z.number().positive().nullable(), quantityDraft: z.string(),
-}).refine((item) => restockQuantity(item.quantityDraft, item.unitType) === item.purchaseQuantity);
-const persisted = z.object({ version: z.literal(1), idBusiness: id.nullable(), idUser: id.nullable(), items: z.array(itemSchema) })
-  .refine((state) => (!state.items.length || state.idUser !== null) && state.items.every((item) => item.idBusiness === state.idBusiness) && new Set(state.items.map(restockKey)).size === state.items.length);
-type Data = { idBusiness: number | null; idUser: number | null; items: RestockItem[]; };
-const empty = (): Data => ({ idBusiness: null, idUser: null, items: [] });
-const read = (): Data => {
-  try {
-    const value = sessionStorage.getItem(storageKey);
-    if (!value) return empty();
-    const { idBusiness, idUser, items } = persisted.parse(JSON.parse(value));
-    return { idBusiness, idUser, items };
-  } catch {
-    try { sessionStorage.removeItem(storageKey); } catch { /* Storage may be disabled. */ }
-    return empty();
-  }
-};
-const save = (data: Data) => {
-  try { sessionStorage.setItem(storageKey, JSON.stringify({ ...data, version: 1 })); } catch { /* Keep the in-memory cart usable. */ }
-};
-type Store = Data & {
-  ensureSession: (idBusiness: number, idUser: number) => void;
-  add: (idBusiness: number, idUser: number, rows: CriticalStockReportResponse[]) => number;
-  edit: (key: string, draft: string) => void;
-  remove: (key: string) => void;
-  clear: () => void;
-  reset: () => void;
-};
-export const useRestockCartStore = create<Store>((set, get) => {
-  const update = ({ idBusiness, idUser, items }: Data) => {
-    const data = { idBusiness, idUser, items };
-    save(data);
-    set(data);
-  };
-  return {
-    ...read(),
-    ensureSession: (idBusiness, idUser) => {
-      if (get().idBusiness !== idBusiness || get().idUser !== idUser) update({ idBusiness, idUser, items: [] });
-    },
-    add: (idBusiness, idUser, rows) => {
-      get().ensureSession(idBusiness, idUser);
-      const items = [...get().items];
-      const keys = new Set(items.map(restockKey));
-      let added = 0;
-      for (const row of rows) {
-        if (row.idBusiness !== idBusiness || keys.has(restockKey(row))) continue;
-        items.push(restockSnapshot(row)); keys.add(restockKey(row)); added++;
-      }
-      update({ idBusiness, idUser, items });
-      return added;
-    },
-    edit: (key, quantityDraft) => update({
-      ...get(), items: get().items.map((item) => restockKey(item) === key
-        ? { ...item, quantityDraft, purchaseQuantity: restockQuantity(quantityDraft, item.unitType) } : item)
-    }),
-    remove: (key) => update({ ...get(), items: get().items.filter((item) => restockKey(item) !== key) }),
-    clear: () => update({ ...get(), items: [] }),
-    reset: () => update(empty()),
-  };
+import {create} from "zustand";
+import {z} from "zod";
+import {PRODUCT_UNIT_TYPES} from "../../products/types/products.types";
+import type {CriticalStockReportResponse} from "../types/stock.types";
+import {restockKey,restockQuantity,restockSnapshot,type RestockItem} from "../helpers/restock.helpers";
+import {Decimal} from "../../purchases/helpers/purchase-math.helper";
+import {draftKey,readDraft,writeDraft,discardDraft} from "../../purchases/helpers/scoped-draft.helper";
+const id=z.number().int().positive().safe();
+const legacyItem=z.object({idBusiness:id,idProduct:id,idDeposit:id,productName:z.string(),barcode:z.string().nullable(),imageUrl:z.string().nullable(),idProductCategory:id.nullable(),categoryName:z.string().nullable(),depositName:z.string(),unitType:z.enum(PRODUCT_UNIT_TYPES),currentStock:z.number().finite(),stockMin:z.number().finite(),shortageQuantity:z.number().nonnegative(),purchaseQuantity:z.number().positive().nullable(),quantityDraft:z.string().max(40)});
+const item=legacyItem.extend({costDraft:z.string().max(40),referenceCost:z.number().positive().nullable(),costCheckedAt:z.string().nullable()}).refine(p=>restockQuantity(p.quantityDraft,p.unitType)===p.purchaseQuantity);
+const schema=z.object({version:z.literal(2),idBusiness:id,idUser:id,planId:z.string().uuid(),revision:z.number().int().nonnegative(),budgetDraft:z.string().max(40),includePhotos:z.boolean(),items:z.array(item).max(1000)}).strict().refine(s=>s.items.every(p=>p.idBusiness===s.idBusiness)&&new Set(s.items.map(restockKey)).size===s.items.length);
+const fresh=()=>({idBusiness:null as number|null,idUser:null as number|null,planId:crypto.randomUUID() as string,revision:0,budgetDraft:'',includePhotos:true,items:[] as RestockItem[],authorized:false,warning:null as string|null,conflict:false});
+type Store=ReturnType<typeof fresh>&{authorize:(business:number,user:number,allowed:boolean)=>void;ensureSession:(business:number,user:number)=>void;add:(business:number,user:number,rows:CriticalStockReportResponse[])=>number;edit:(key:string,draft:string)=>void;editCost:(key:string,draft:string)=>void;setBudget:(draft:string)=>void;setPhotos:(include:boolean)=>void;reviewCosts:(rows:CriticalStockReportResponse[])=>void;remove:(key:string)=>void;clear:()=>void;reset:()=>void;reload:()=>void;consume:(planId:string,lines:{key:string;quantity:number;plannedDraft:string;costDraft:string}[])=>void};
+export const useRestockCartStore=create<Store>((set,get)=>{
+ let savedRevision=0;
+ const save=(patch:Partial<ReturnType<typeof fresh>>)=>{const before=get();if(!before.authorized||before.conflict)return;const data={...before,...patch,revision:before.revision+1};const {idBusiness,idUser,planId,revision,budgetDraft,includePhotos,items}=data;
+  try{writeDraft(draftKey('restock',idBusiness!,idUser!),{version:2,idBusiness,idUser,planId,revision,budgetDraft,includePhotos,items} as {revision:number},savedRevision);savedRevision=revision;}catch(e){const message=e instanceof Error?e.message:'No se puede guardar el borrador.';if(message.startsWith('Otro cambio')){set({conflict:true,warning:message});return;}set({warning:'Almacenamiento no disponible: se conserva solo en memoria.'});}set({...data,warning:get().warning});};
+ const hydrate=(business:number,user:number)=>{savedRevision=0;set({...fresh(),idBusiness:business,idUser:user,authorized:true});const key=draftKey('restock',business,user);try{const raw=readDraft(key);if(raw){const data=schema.parse(raw);if(data.idBusiness!==business||data.idUser!==user)throw Error('Scope');savedRevision=data.revision;set(data);return;}
+  const old=sessionStorage.getItem('cajora-restock-cart');if(old){const parsed=z.object({version:z.literal(1),idBusiness:id,idUser:id,items:z.array(legacyItem.refine(p=>{const valid=/^\d+(?:[.,]\d{1,3})?$/.test(p.quantityDraft.trim()),q=Number(p.quantityDraft.replace(",","."));const expected=valid&&Number.isFinite(q)&&q>0&&(p.unitType!=="UNIT"||Number.isSafeInteger(q))?q:null;return expected===p.purchaseQuantity;}))}).parse(JSON.parse(old));if(parsed.idBusiness!==business||parsed.idUser!==user)return;if(parsed.items.some(p=>p.idBusiness!==business)||new Set(parsed.items.map(restockKey)).size!==parsed.items.length)throw Error('Identidad duplicada');const migrated=parsed.items.map(p=>({...p,purchaseQuantity:restockQuantity(p.quantityDraft,p.unitType),costDraft:'',referenceCost:null,costCheckedAt:null}));save({items:migrated});if(get().warning===null){sessionStorage.removeItem('cajora-restock-cart');set({warning:'Borrador v1 recuperado. Cargá los costos y presupuesto; revisá cantidades con más de dos decimales.'});}}
+ }catch(error){const corrupt=error instanceof SyntaxError||error instanceof z.ZodError||(error instanceof Error&&['Scope','Identidad duplicada'].includes(error.message));set({warning:corrupt?'Borrador incompatible o corrupto. Conservado para revisión; no se sobrescribirá.':'Almacenamiento no disponible: se conserva solo en memoria.',conflict:corrupt});}};
+ return {...fresh(),authorize:(business,user,allowed)=>{if(!allowed){if(get().idBusiness===business&&get().idUser===user)get().reset();return;}if(get().idBusiness!==business||get().idUser!==user||!get().authorized)hydrate(business,user);},ensureSession:(business,user)=>{if(get().authorized&&(get().idBusiness!==business||get().idUser!==user))set({...fresh()});},
+ add:(business,user,rows)=>{if(!get().authorized||get().idBusiness!==business||get().idUser!==user||get().conflict)return 0;const items=[...get().items],keys=new Set(items.map(restockKey));let added=0;for(const row of rows){if(row.idBusiness!==business||keys.has(restockKey(row))||items.length>=1000)continue;const p=restockSnapshot(row);items.push({...p,purchaseQuantity:restockQuantity(p.quantityDraft,p.unitType)});keys.add(restockKey(row));added++;}save({items});return added;},
+ edit:(key,quantityDraft)=>save({items:get().items.map(p=>restockKey(p)===key?{...p,quantityDraft,purchaseQuantity:restockQuantity(quantityDraft,p.unitType)}:p)}),editCost:(key,costDraft)=>save({items:get().items.map(p=>restockKey(p)===key?{...p,costDraft}:p)}),setBudget:budgetDraft=>save({budgetDraft}),setPhotos:includePhotos=>save({includePhotos}),
+ reviewCosts:rows=>{const updates=new Map(rows.map(p=>[restockKey(p),p]));save({items:get().items.map(p=>{const r=updates.get(restockKey(p));return r&&r.idBusiness===get().idBusiness&&r.priceCost>0?{...p,costDraft:String(r.priceCost),referenceCost:r.priceCost,costCheckedAt:new Date().toISOString()}:p;})});},
+ remove:key=>save({items:get().items.filter(p=>restockKey(p)!==key)}),clear:()=>save({items:[],budgetDraft:'',planId:crypto.randomUUID()}),reset:()=>{const s=get();if(s.idBusiness&&s.idUser)discardDraft(draftKey('restock',s.idBusiness,s.idUser));try{const raw=sessionStorage.getItem('cajora-restock-cart');if(raw){const old=JSON.parse(raw);if(old.idBusiness===s.idBusiness&&old.idUser===s.idUser)sessionStorage.removeItem('cajora-restock-cart');}}catch{/* Clear memory regardless. */}set(fresh());},reload:()=>{const s=get();if(s.idBusiness&&s.idUser&&s.authorized)hydrate(s.idBusiness,s.idUser);},
+ consume:(planId,lines)=>{if(get().planId!==planId||!get().items.some(p=>lines.some(l=>l.key===restockKey(p)&&l.plannedDraft===p.quantityDraft&&l.costDraft===p.costDraft&&l.quantity>0)))return;const consumed=new Map(lines.map(l=>[l.key,l]));const items=get().items.flatMap(p=>{const l=consumed.get(restockKey(p));if(!l||p.quantityDraft!==l.plannedDraft||p.costDraft!==l.costDraft||p.purchaseQuantity===null)return [p];const remaining=Decimal.max(0,new Decimal(p.purchaseQuantity).minus(l.quantity)).toNumber();return remaining>0?[{...p,quantityDraft:String(remaining),purchaseQuantity:remaining}]:[];});save({items,...(!items.length?{budgetDraft:'',planId:crypto.randomUUID()}:{})});},
+ };
 });
+
+if(typeof window!=='undefined')window.addEventListener('storage',event=>{const s=useRestockCartStore.getState();if(!s.authorized||!s.idBusiness||!s.idUser||(event.key!==null&&event.key!==draftKey('restock',s.idBusiness,s.idUser)))return;if(event.newValue===null){useRestockCartStore.setState({...fresh(),warning:'El borrador fue eliminado en otra pestaña. Verificá la sesión antes de continuar.'});return;}useRestockCartStore.setState({conflict:true,warning:'Otra pestaña cambió el borrador. Recargá para revisarlo antes de continuar.'});});

@@ -1,5 +1,13 @@
 # Estado vigente de Cajora
 
+## F2.7 Planificación de reposición y compras — 2026-12-15
+
+Base limpia dev/d230a5e, F2.6 POS desplegada según brief del operador. Sin inspección remota ni cambios en Sales/POS/catalogo-web. F2.7 A–E implementada íntegramente en frontend, sin API/SQL/DB ni nuevas dependencias.
+
+Reposición conserva costos estimados/editados y presupuesto, totales Decimal/parciales y unidades separadas. Storage local v2 por negocio/usuario se hidrata solo tras auth/permiso; migra v1 sin inventar costo/presupuesto ni redondear3 decimales silenciosamente (SQL compra realmente usa2). Logout/revocación purga scope, cierre del navegador conserva. PurchaseCart compartido permite editar cantidad/costo/descuento en lateral/finalización, preservando proveedor/global/observación. Transferencia de planId/revisión no suma dos veces; coincidencias se reconcilian explícitamente, costos/descuentos manuales se conservan. Éxito consume solo contribución recibida sin cambios posteriores; parcial deja pendiente y marcador idempotente permite recuperar limpieza tras recarga. Intento incierto congela clave/payload, bloquea edición y nunca reenvía automáticamente. Storage/eventos y Web Locks coordinan pestañas sin prometer transacción localStorage o sincronización entre equipos.
+
+Impresión A4 de ambas listas con snapshot, fotos activas/opcionales y no fiscal.638 pruebas frontend PASS (31 nuevas incluidas), build/lint acotado PASS;9 grupos Chrome con mocks, matriz desktop/notebook/zoom/tablet/móvil y PDF4 páginas de42 líneas inspeccionado. No API autenticada/DB real, compra productiva, CDN remoto, lector físico ni impresión física certificados. READY FOR QA. [Evidencia, riesgos y rollback de storage](f2-7-restock-purchase-planning-validation.md).
+
 ## F2.6-B Cajora B1–B3 — 2026-12-11
 
 Base inicial limpia dev/5023241abf166cf8c6c7501ee1194f1b50e6d897. Brief informa QA c7450efd/PR211/API SUCCESS y frontend QA PENDING al consultar; master observado976c043 sigue F2.5. DB Local/Test/Producción sincronizadas según operador, sustituyendo el pendiente SQL A; no inspección remota independiente ni master/deploy inferidos.

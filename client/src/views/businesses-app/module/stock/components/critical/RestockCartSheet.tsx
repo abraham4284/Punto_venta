@@ -1,75 +1,31 @@
-import { Trash2 } from "lucide-react";
-import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
-import { Sheet, SheetContent, SheetDescription, SheetFooter, SheetHeader, SheetTitle } from "@/components/ui/sheet";
-import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle, AlertDialogTrigger } from "@/components/ui/alert-dialog";
-import type { RestockItem } from "../../helpers/restock.helpers";
-import { restockKey, restockNumber } from "../../helpers/restock.helpers";
-import { useRestockCartStore } from "../../store/restockCart.store";
-import { RestockPrintDialog } from "./RestockPrintDialog";
-
-import { RestockPhoto } from "./RestockPhoto";
-
-export const RestockCartSheet = ({ open, onClose, items, businessName }: {
-  open: boolean; onClose: () => void; items: RestockItem[]; businessName: string;
-}) => {
-  const edit = useRestockCartStore((state) => state.edit);
-  const remove = useRestockCartStore((state) => state.remove);
-  const clear = useRestockCartStore((state) => state.clear);
-  return <Sheet open={open} onOpenChange={(next) => { if (!next) onClose(); }}>
-    <SheetContent className="w-full min-w-0 sm:max-w-xl">
-      <SheetHeader>
-        <SheetTitle>Carrito de reposición ({items.length})</SheetTitle>
-        <SheetDescription>Lista de preparación de esta sesión. No modifica stock ni genera una compra.</SheetDescription>
-      </SheetHeader>
-      <div className="min-h-0 flex-1 space-y-3 overflow-y-auto px-4">
-        {!items.length && <p className="text-sm text-muted-foreground">El carrito está vacío. Agregá productos desde los resultados.</p>}
-        {items.map((item) => {
-          const key = restockKey(item); return <article key={key} className="space-y-3 rounded-lg border p-3">
-            <div className="flex gap-3">
-              <RestockPhoto imageUrl={item.imageUrl} />
-              <div className="min-w-0 flex-1 break-words">
-                <p className="font-semibold">{item.productName}</p>
-                <p className="text-xs text-muted-foreground">{item.categoryName || "Sin categoría"} · {item.depositName}</p>
-              </div>
-              <Button
-                size="icon"
-                variant="ghost"
-                aria-label={`Eliminar ${item.productName} en ${item.depositName}`}
-                onClick={() => remove(key)}>
-                <Trash2 className="size-4" />
-              </Button>
-            </div>
-            <p className="text-xs text-muted-foreground">Actual: {restockNumber(item.currentStock)} · Mínimo: {restockNumber(item.stockMin)} · Faltante: {restockNumber(item.shortageQuantity)}</p>
-            <label className="grid gap-2 text-sm">Cantidad a comprar ({item.unitType})<Input
-              aria-label={`Cantidad a comprar de ${item.productName} en ${item.depositName}`}
-              inputMode={item.unitType === "UNIT" ? "numeric" : "decimal"}
-              value={item.quantityDraft}
-              aria-invalid={item.purchaseQuantity === null}
-              aria-describedby={item.purchaseQuantity === null ? `restock-error-${key}` : undefined}
-              onChange={(e) => edit(key, e.target.value)} />
-            </label>
-            {item.purchaseQuantity === null && <p id={`restock-error-${key}`} role="alert" className="text-xs text-destructive">Ingresá una cantidad mayor a cero{item.unitType === "UNIT" ? " y entera" : " con hasta 3 decimales"}.</p>}
-          </article>;
-        })}
-      </div>
-      <SheetFooter className="shrink-0">
-        <RestockPrintDialog items={items} businessName={businessName} />
-        {items.some((item) => item.purchaseQuantity === null) && <p role="status" className="text-sm text-destructive">Corregí las cantidades para imprimir.</p>}
-        <AlertDialog>
-          <AlertDialogTrigger render={<Button variant="outline" disabled={!items.length} />}>Vaciar carrito</AlertDialogTrigger>
-          <AlertDialogContent>
-            <AlertDialogHeader>
-              <AlertDialogTitle>¿Vaciar el carrito de reposición?</AlertDialogTitle>
-              <AlertDialogDescription>Se eliminarán todas las líneas y sus cantidades preparadas.</AlertDialogDescription>
-            </AlertDialogHeader>
-            <AlertDialogFooter>
-              <AlertDialogCancel>Cancelar</AlertDialogCancel>
-              <AlertDialogAction onClick={clear}>Vaciar carrito</AlertDialogAction>
-            </AlertDialogFooter>
-          </AlertDialogContent>
-        </AlertDialog>
-      </SheetFooter>
-    </SheetContent>
-  </Sheet>;
+import {BUSINESS_TIME_ZONE} from "@/helpers/businessDate";
+import {approveBudget} from "../../../purchases/helpers/budget-approval.helper";
+import {toast} from "react-hot-toast";
+import {Button} from "@/components/ui/button";
+import {Input} from "@/components/ui/input";
+import {Sheet,SheetContent,SheetHeader,SheetTitle,SheetDescription,SheetFooter} from "@/components/ui/sheet";
+import {restockKey,restockMath,restockQuantity,type RestockItem} from "../../helpers/restock.helpers";
+import {useRestockCartStore} from "../../store/restockCart.store";
+import {usePurchaseCartStore} from "../../../purchases/store/purchaseCart.store";
+import {BudgetSummary} from "../../../purchases/components/planning/BudgetSummary";
+import {amount,Decimal,money,itemKey} from "../../../purchases/helpers/purchase-math.helper";
+import {formatCurrency} from "@/helpers/formatCurrency";
+import type {CriticalStockReportResponse} from "../../types/stock.types";
+import {RestockPrintDialog} from "./RestockPrintDialog";
+import {RestockPhoto} from "./RestockPhoto";
+export const RestockCartSheet=({open,onClose,items,businessName,referenceRows=[]}:{open:boolean;onClose:()=>void;items:RestockItem[];businessName:string;referenceRows?:CriticalStockReportResponse[]})=>{
+ const restock=useRestockCartStore(),purchase=usePurchaseCartStore(),math=restockMath(items),locked=!restock.authorized||restock.conflict||!!purchase.attempt;
+ const transfer=()=>{try{if(purchase.link?.plan.planId===restock.planId&&purchase.link.plan.revision===restock.revision&&JSON.stringify(purchase.cart)===JSON.stringify(purchase.link.expected)){toast.success('Esta revisión ya está aplicada, sin duplicar cantidades.');return;}if(!math.valid||!purchase.authorized)throw Error('Revisá costos/cantidades y permiso para compras.');if(!approveBudget(restock.budgetDraft,math.total))return;
+  const plan={planId:restock.planId,revision:restock.revision,budget:restock.budgetDraft,lines:items.map(p=>({unitType:p.unitType,idProduct:p.idProduct,idDeposit:p.idDeposit,productName:p.productName,barcode:p.barcode,imageUrl:p.imageUrl,depositName:p.depositName,quantity:restockQuantity(p.quantityDraft,p.unitType)!,unitPrice:amount(p.costDraft)!,discountAmount:0,subtotal:money(new Decimal(p.purchaseQuantity!).mul(amount(p.costDraft)!)),plannedDraft:p.quantityDraft,costDraft:p.costDraft}))};
+  const next=purchase.previewTransfer(plan);const previous=purchase.link;const overlap=plan.lines.some(p=>purchase.cart.some(c=>itemKey(c)===itemKey(p)));let confirmed=false;
+  if(previous||overlap){const summary=next.map(p=>`${p.productName} / ${p.depositName}: ${purchase.cart.find(c=>itemKey(c)===itemKey(p))?.quantity??0} → ${p.quantity} ${p.unitType}; costo en plan ${formatCurrency(plan.lines.find(l=>itemKey(l)===itemKey(p))?.unitPrice??p.unitPrice)}, se conserva en compra ${formatCurrency(p.unitPrice)}, descuento ${formatCurrency(p.discountAmount)}`).join('\n');confirmed=window.confirm(`Reconciliar esta revisión del plan con el carrito. Se retira la contribución anterior hasta la cantidad presente y se aplica la nueva; las cantidades restantes, costos y descuentos manuales se conservan. Revisá TODAS las cantidades finales:\n${summary}`);if(!confirmed)return;}
+  const changed=purchase.transfer(plan,confirmed);toast.success(changed?'Plan transferido. Revisalo en el carrito de compra.':'Esta revisión ya está aplicada, sin duplicar cantidades.');
+ }catch(e){toast.error(e instanceof Error?e.message:'No se transfirió el plan.');}};
+ return <Sheet open={open} onOpenChange={value=>{if(!value)onClose();}}><SheetContent className="w-full min-w-0 sm:max-w-2xl"><SheetHeader><SheetTitle>Carrito de reposición ({items.length})</SheetTitle><SheetDescription>Borrador local por usuario/dispositivo. Sin stock ni compra hasta registrar. Cerrar sesión elimina este borrador.</SheetDescription></SheetHeader>
+ {restock.warning&&<div role="alert" className="px-4 text-sm">{restock.warning}{restock.conflict&&<Button variant="outline" onClick={()=>{if(window.confirm('Recuperar la última versión local; se descartan cambios en memoria no guardados.'))restock.reload();}}>Recargar borrador</Button>}</div>}
+ <div className="min-h-0 flex-1 space-y-3 overflow-y-auto px-4">{!items.length&&<p>Agregá productos desde los filtros y páginas.</p>}{items.map(p=>{const key=restockKey(p),q=restockQuantity(p.quantityDraft,p.unitType),step=p.unitType==='UNIT'?1:0.01,cost=amount(p.costDraft);return <article key={key} className="space-y-2 rounded border p-3"><div className="flex gap-3"><RestockPhoto imageUrl={p.imageUrl}/><div className="min-w-0 break-words"><strong>{p.productName}</strong><p className="text-xs">{p.depositName} · {p.unitType} · Actual {p.currentStock} / mínimo {p.stockMin}</p></div><Button className="ml-auto" disabled={locked} variant="ghost" aria-label={`Eliminar ${p.productName}`} onClick={()=>restock.remove(key)}>Quitar</Button></div>
+ <label className="grid gap-1 text-sm">Cantidad a comprar ({p.unitType})<div className="flex gap-2"><Button disabled={locked||q===null||q<=step} variant="outline" onClick={()=>restock.edit(key,new Decimal(q!).minus(step).toString())} aria-label={`Restar ${key}`}>−</Button><Input aria-label={`Cantidad a comprar de ${p.productName} en ${p.depositName}`} inputMode={p.unitType==='UNIT'?'numeric':'decimal'} value={p.quantityDraft} disabled={locked} aria-invalid={q===null} onChange={e=>restock.edit(key,e.target.value)}/><Button variant="outline" disabled={locked||q===null||q>=1000000} aria-label={`Sumar ${key}`} onClick={()=>restock.edit(key,new Decimal(q!).plus(step).toString())}>+</Button></div></label>
+ <label className="grid gap-1 text-sm">Costo unitario estimado (ARS)<Input aria-label={`Costo estimado ${key}`} inputMode="decimal" disabled={locked} value={p.costDraft} aria-invalid={cost===null} onChange={e=>restock.editCost(key,e.target.value)}/></label>{(q===null||cost===null)&&<p role="alert" className="text-sm text-destructive">Cantidad positiva (UNIT entera; otras unidades hasta dos decimales) y costo positivo obligatorio.</p>}<p>Subtotal: {q===null||cost===null?'Sin calcular':formatCurrency(money(new Decimal(q).mul(cost)))}</p>{p.costCheckedAt&&<small>Referencia de costo: {new Date(p.costCheckedAt).toLocaleString('es-AR',{timeZone:BUSINESS_TIME_ZONE,hourCycle:'h23'})}</small>}</article>;})}
+ {referenceRows.some(r=>items.some(p=>restockKey(p)===restockKey(r)&&(p.referenceCost!==r.priceCost||amount(p.costDraft)===null)))&&<Button variant="outline" disabled={locked} onClick={()=>{if(window.confirm('Usar los costos actuales del reporte visible en las líneas coincidentes. Las cantidades se conservan.'))restock.reviewCosts(referenceRows);}}>Revisar y usar costos actualizados del reporte</Button>}</div>
+ <SheetFooter className="grid shrink-0 gap-1 border-t bg-background"><label className="grid gap-1 text-sm">Presupuesto destinado a mercadería (ARS)<Input aria-label="Presupuesto destinado a mercadería" inputMode="decimal" value={restock.budgetDraft} disabled={locked} onChange={e=>restock.setBudget(e.target.value)}/></label><BudgetSummary budget={restock.budgetDraft} total={math.total} complete={math.valid}/><p className="text-xs">{items.length} líneas · {math.products} productos · {Object.entries(math.units).map(([u,q])=>`${q} ${u}`).join(' · ')}</p><RestockPrintDialog items={items} businessName={businessName}/><Button disabled={locked||!math.valid||!purchase.authorized||purchase.conflict||amount(restock.budgetDraft)===null} onClick={transfer}>Transferir al carrito de compra</Button><Button variant="outline" disabled={locked||!items.length} onClick={()=>{if(window.confirm('Vaciar este plan y presupuesto. El carrito de compra se conserva como borrador independiente.'))restock.clear();}}>Vaciar carrito de reposición</Button></SheetFooter></SheetContent></Sheet>;
 };

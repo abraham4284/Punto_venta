@@ -77,6 +77,7 @@ export interface PurchaseWithDetailsResponse extends PurchaseResponse {
 }
 
 export interface PurchaseCartItem {
+  unitType: import("../../products/types/products.types").ProductUnitType;
   idProduct: number;
   productName: string;
   barcode: string | null;

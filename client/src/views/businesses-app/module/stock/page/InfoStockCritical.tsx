@@ -120,6 +120,7 @@ export const InfoStockCritical = () => {
         </CardContent>
       </Card>
       <RestockCartSheet
+        referenceRows={report.data}
         key={`${user?.idBusiness}-${user?.idUser}`}
         open={cartOpen}
         onClose={() => setCartOpen(false)}

@@ -1,0 +1,4 @@
+export const draftKey=(kind:string,business:number,user:number)=>`cajora-${kind}-v2:${business}:${user}`;
+export const readDraft=(key:string):unknown=>{const raw=localStorage.getItem(key);if(raw===null)return null;const parsed:unknown=JSON.parse(raw);if(!parsed||typeof parsed!=="object"||Array.isArray(parsed))throw new SyntaxError("Borrador persistido incompatible. Recargá para revisarlo.");return parsed;};
+export const writeDraft=(key:string,data:{revision:number},expected:number)=>{const old=readDraft(key) as {revision?:unknown}|null;if((old?.revision??0)!==expected)throw Error('Otro cambio/pestaña modificó este borrador. Recargá para revisar antes de continuar.');localStorage.setItem(key,JSON.stringify(data));};
+export const discardDraft=(key:string)=>{try{localStorage.removeItem(key);}catch{/* Memory is still cleared on sign out. */}};

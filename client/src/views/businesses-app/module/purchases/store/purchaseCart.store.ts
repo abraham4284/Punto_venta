@@ -1,110 +1,40 @@
-import Decimal from "decimal.js";
-import { create } from "zustand";
-import type { PurchaseCartItem } from "../types";
+import {create} from "zustand";
+import {z} from "zod";
+import type {PurchaseCartItem,CreatePurchasePayload} from "../types";
+import {PRODUCT_UNIT_TYPES} from "../../products/types/products.types";
+import {itemKey,lineMath,Decimal,money,amount,purchaseQuantity} from "../helpers/purchase-math.helper";
+import {draftKey,readDraft,writeDraft,discardDraft} from "../helpers/scoped-draft.helper";
+export type PlanTransfer={planId:string;revision:number;budget:string;lines:(PurchaseCartItem&{plannedDraft:string;costDraft:string})[]};
+type Link={plan:PlanTransfer;expected:PurchaseCartItem[]};
+type Receipt={planId:string;lines:{key:string;quantity:number;plannedDraft:string;costDraft:string}[]};
+type Attempt={key:string;payload:CreatePurchasePayload;phase:'SAVING'|'UNCERTAIN'};
+const row=z.object({idProduct:z.number().int().positive(),idDeposit:z.number().int().positive(),unitType:z.enum(PRODUCT_UNIT_TYPES),productName:z.string(),depositName:z.string(),barcode:z.string().nullable(),imageUrl:z.string().nullable(),quantity:z.number().positive().max(1000000),unitPrice:z.number().positive().max(9e12),discountAmount:z.number().nonnegative().max(9e12),subtotal:z.number().finite()});
+const payload=z.object({idSupplier:z.number().int().positive().nullable(),subtotal:z.number().nonnegative(),discountTotal:z.number().nonnegative(),total:z.number().nonnegative(),observation:z.string().nullable(),details:z.array(z.object({idProduct:z.number().int().positive(),idDeposit:z.number().int().positive(),quantity:z.number().positive(),unitPrice:z.number().nonnegative(),discountAmount:z.number().nonnegative(),subtotal:z.number().nonnegative()})).max(100)}).strict();
+const planSchema=z.object({planId:z.string().uuid(),revision:z.number().int().nonnegative(),budget:z.string(),lines:z.array(row.extend({plannedDraft:z.string(),costDraft:z.string()})).max(100)}).refine(p=>new Set(p.lines.map(itemKey)).size===p.lines.length&&p.lines.every(l=>purchaseQuantity(l.plannedDraft,l.unitType)===l.quantity&&amount(l.costDraft)===l.unitPrice&&lineMath(l).valid&&lineMath(l).subtotal===l.subtotal));
+const persisted=z.object({version:z.literal(2),idBusiness:z.number().int().positive(),idUser:z.number().int().positive(),revision:z.number().int().nonnegative(),cart:z.array(row).max(100),link:z.object({plan:planSchema,expected:z.array(row).max(100)}).nullable(),attempt:z.object({key:z.string().uuid(),payload,phase:z.enum(['SAVING','UNCERTAIN'])}).nullable(),drafts:z.record(z.string(),z.object({quantity:z.string().max(40),unitPrice:z.string().max(40),discountAmount:z.string().max(40)})).default({}),receipt:z.object({planId:z.string().uuid(),lines:z.array(z.object({key:z.string(),quantity:z.number().positive(),plannedDraft:z.string(),costDraft:z.string()}))}).nullable().default(null),globalDiscount:z.string(),supplier:z.string(),supplierName:z.string().default(''),observation:z.string().max(255)}).strict().refine(s=>new Set(s.cart.map(itemKey)).size===s.cart.length&&s.cart.every(p=>lineMath(p).valid&&lineMath(p).subtotal===p.subtotal));
+const empty=()=>({cart:[] as PurchaseCartItem[],idBusiness:null as number|null,idUser:null as number|null,revision:0,authorized:false,link:null as Link|null,receipt:null as Receipt|null,attempt:null as Attempt|null,globalDiscount:'0',supplier:'none',supplierName:'',observation:'',warning:null as string|null,conflict:false,drafts:{} as Record<string,{quantity:string;unitPrice:string;discountAmount:string}>,errors:{} as Record<string,string>});
+type State=ReturnType<typeof empty>&{authorize:(business:number,user:number,allowed:boolean)=>void;reload:()=>void;reset:()=>void;addItem:(p:PurchaseCartItem)=>void;updateItem:(id:number,deposit:number,p:Partial<PurchaseCartItem>)=>void;editText:(id:number,deposit:number,field:"quantity"|"unitPrice"|"discountAmount",value:string)=>void;setDraftError:(key:string,message:string|null)=>void;setMeta:(key:'globalDiscount'|'supplier'|'supplierName'|'observation',value:string)=>void;removeItem:(id:number,deposit:number)=>void;clearCart:()=>void;previewTransfer:(p:PlanTransfer)=>PurchaseCartItem[];transfer:(p:PlanTransfer,confirmed?:boolean)=>boolean;begin:(payload:CreatePurchasePayload)=>Attempt;uncertain:()=>void;reject:()=>void;complete:()=>Receipt|null};
+export const usePurchaseCartStore=create<State>((set,get)=>{
+ let savedRevision=0;
+ const save=(patch:Partial<ReturnType<typeof empty>>,force=false)=>{const s=get();if(!s.authorized||s.conflict||(!force&&s.attempt))throw Error('Carrito bloqueado: revisá la sesión, pestaña o resultado pendiente.');const data={...s,...patch,revision:s.revision+1};
+  const {idBusiness,idUser,revision,cart,link,attempt,globalDiscount,supplier,supplierName,observation,drafts,receipt}=data;
+  try{writeDraft(draftKey('purchase',idBusiness!,idUser!),{version:2,idBusiness,idUser,revision,cart,link,attempt,globalDiscount,supplier,supplierName,observation,drafts,receipt} as {revision:number},savedRevision);savedRevision=revision;}catch(e){if(e instanceof Error&&e.message.startsWith('Otro cambio')){set({conflict:true,warning:e.message});throw e;}set({warning:'Almacenamiento no disponible: no se garantiza recuperación del carrito o intento.'});}set({...data,warning:get().warning});};
+ const hydrate=(business:number,user:number)=>{savedRevision=0;set({...empty(),idBusiness:business,idUser:user,authorized:true});try{const raw=readDraft(draftKey('purchase',business,user));if(raw){const data=persisted.parse(raw);if(data.idBusiness!==business||data.idUser!==user)throw Error('Scope');savedRevision=data.revision;set({...data,errors:Object.fromEntries(Object.keys(data.drafts).map(key=>[key,'Revisá los campos de esta línea.'])),attempt:data.attempt?{...data.attempt,phase:'UNCERTAIN'}:null});}}catch(error){const corrupt=error instanceof SyntaxError||error instanceof z.ZodError||(error instanceof Error&&error.message==='Scope');set({conflict:corrupt,warning:corrupt?'Carrito persistido incompatible. Conservado para recuperación; no se registrará automáticamente.':'Almacenamiento no disponible: se conserva solo en memoria.'});}};
+ const preview=(plan:PlanTransfer)=>{if(get().attempt||get().conflict||!get().authorized||Object.keys(get().errors).length)throw Error("Corregí el carrito o resolvé el intento pendiente antes de transferir.");planSchema.parse(plan);if(!plan.lines.length||amount(plan.budget)===null||plan.lines.some(p=>!lineMath(p).valid))throw Error('Plan, presupuesto o costos inválidos.');const s=get();let cart=s.cart.map(p=>({...p}));const previous=s.link?.plan;
+  if(previous&&previous.planId!==plan.planId)throw Error('El carrito ya está vinculado a otro plan. Finalizalo o vaciá el carrito antes de transferir.');
+  const desired=new Map(plan.lines.map(p=>[itemKey(p),p])),old=new Map(previous?.lines.map(p=>[itemKey(p),p])??[]);
+  for(const key of new Set([...desired.keys(),...old.keys()])){const next=desired.get(key),prior=old.get(key),index=cart.findIndex(p=>itemKey(p)===key),current=cart[index];if(current&&next&&current.unitType!==next.unitType)throw Error('Cambió la unidad del producto. Revisá la línea antes de combinarla.');const quantity=new Decimal(current?.quantity??0).minus(Decimal.min(current?.quantity??0,prior?.quantity??0)).plus(next?.quantity??0).toNumber();if(quantity<=0){cart=cart.filter(p=>itemKey(p)!==key);continue;}const basis=current??next;if(!basis)throw Error('Línea no recuperable.');const p={...basis,quantity};const math=lineMath(p);if(!math.valid)throw Error('La reconciliación invalida un descuento o cantidad. Corregí la línea explícitamente.');const updated={...p,subtotal:math.subtotal!};if(index>=0)cart[index]=updated;else cart.push(updated);}
+  if(cart.length>100)throw Error('Máximo 100 líneas de compra.');return cart;};
+ return {...empty(),authorize:(business,user,allowed)=>{if(!allowed){if(get().idBusiness===business&&get().idUser===user)get().reset();return;}if(get().idBusiness!==business||get().idUser!==user||!get().authorized)hydrate(business,user);},reload:()=>{const s=get();if(s.authorized&&s.idBusiness&&s.idUser)hydrate(s.idBusiness,s.idUser);},reset:()=>{const s=get();if(s.idBusiness&&s.idUser)discardDraft(draftKey('purchase',s.idBusiness,s.idUser));set(empty());},
+ addItem:p=>{const s=get();if(!lineMath(p).valid)throw Error('Cantidad, costo o descuento inválido.');const prior=s.cart.find(a=>itemKey(a)===itemKey(p));const next=prior?{...prior,quantity:new Decimal(prior.quantity).plus(p.quantity).toNumber(),unitPrice:p.unitPrice,discountAmount:money(new Decimal(prior.discountAmount).plus(p.discountAmount))}:p;const math=lineMath(next);if(!math.valid||(!prior&&s.cart.length>=100))throw Error('Límite o descuento inválido.');save({cart:prior?s.cart.map(a=>itemKey(a)===itemKey(p)?{...next,subtotal:math.subtotal!}:a):[...s.cart,{...next,subtotal:math.subtotal!}]});},
+ updateItem:(id,deposit,patch)=>{const s=get();const key=itemKey({idProduct:id,idDeposit:deposit});const cart=s.cart.map(p=>{if(itemKey(p)!==key)return p;const next={...p,quantity:patch.quantity??p.quantity,unitPrice:patch.unitPrice??p.unitPrice,discountAmount:patch.discountAmount??p.discountAmount};const math=lineMath(next);if(!math.valid)throw Error('Cantidad/costo/descuento incompatible. Corregí el descuento explícitamente.');return {...next,subtotal:math.subtotal!};});save({cart});},
+ editText:(id,deposit,field,value)=>{const s=get(),key=itemKey({idProduct:id,idDeposit:deposit}),p=s.cart.find(p=>itemKey(p)===key);if(!p)return;const draft=s.drafts[key]?{...s.drafts[key],[field]:value}:{quantity:String(p.quantity),unitPrice:String(p.unitPrice),discountAmount:String(p.discountAmount),[field]:value};const q=purchaseQuantity(draft.quantity,p.unitType),cost=amount(draft.unitPrice),discount=amount(draft.discountAmount,false);const drafts={...s.drafts,[key]:draft},errors={...s.errors};
+  if(q===null||cost===null||discount===null||!lineMath({...p,quantity:q,unitPrice:cost,discountAmount:discount}).valid){errors[key]='Corregí cantidad, costo y descuento (hasta dos decimales). El descuento no puede superar el bruto.';save({drafts,errors});return;}
+  const next={...p,quantity:q,unitPrice:cost,discountAmount:discount};delete drafts[key];delete errors[key];save({drafts,errors,cart:s.cart.map(p=>itemKey(p)===key?{...next,subtotal:lineMath(next).subtotal!}:p)});},
+ setDraftError:(key,message)=>set(s=>{const errors={...s.errors};if(message)errors[key]=message;else delete errors[key];return {errors};}),setMeta:(key,value)=>save({[key]:value}),removeItem:(id,deposit)=>{const key=itemKey({idProduct:id,idDeposit:deposit}),errors={...get().errors};delete errors[key];save({cart:get().cart.filter(p=>itemKey(p)!==key),errors});},clearCart:()=>save({cart:[],link:null,globalDiscount:'0',supplier:'none',supplierName:'',observation:'',drafts:{},errors:{}}),
+ previewTransfer:preview,transfer:(plan,confirmed=false)=>{const s=get();if(s.link?.plan.planId===plan.planId&&s.link.plan.revision===plan.revision&&JSON.stringify(s.cart)===JSON.stringify(s.link.expected))return false;const cart=preview(plan);const overlaps=plan.lines.some(p=>s.cart.some(c=>itemKey(c)===itemKey(p)));if(!confirmed&&(overlaps||s.link))throw Error('RECONCILE_CONFIRM');save({cart,link:{plan,expected:cart.map(p=>({...p}))}});return true;},
+ begin:payload=>{const s=get();if(s.attempt)return s.attempt;if(Object.keys(s.errors).length)throw Error('Corregí los campos de las líneas.');const attempt:Attempt={key:crypto.randomUUID(),payload:structuredClone(payload),phase:'SAVING'};save({attempt},true);return attempt;},uncertain:()=>{const a=get().attempt;if(a)save({attempt:{...a,phase:'UNCERTAIN'}},true);},reject:()=>save({attempt:null},true),complete:()=>{const {link,attempt}=get();const receipt:Receipt|null=link&&attempt?{planId:link.plan.planId,lines:link.plan.lines.flatMap(p=>{const detail=attempt.payload.details.find(d=>itemKey(d)===itemKey(p)),base=link.expected.find(d=>itemKey(d)===itemKey(p));const preexisting=Decimal.max(0,new Decimal(base?.quantity??0).minus(p.quantity));const quantity=Decimal.min(p.quantity,Decimal.max(0,new Decimal(detail?.quantity??0).minus(preexisting))).toNumber();return quantity>0?[{key:itemKey(p),quantity,plannedDraft:p.plannedDraft,costDraft:p.costDraft}]:[];})}:null;save({attempt:null,cart:[],link:null,receipt,globalDiscount:'0',supplier:'none',supplierName:'',observation:'',drafts:{},errors:{}},true);return receipt;},
+ };
+});
 
-type PurchaseCartState = {
-  cart: PurchaseCartItem[];
-  addItem: (item: PurchaseCartItem) => void;
-  removeItem: (idProduct: number, idDeposit: number) => void;
-  updateItem: (
-    idProduct: number,
-    idDeposit: number,
-    nextItem: Partial<PurchaseCartItem>,
-  ) => void;
-  clearCart: () => void;
-};
-
-const roundMoney = (value: Decimal): number => {
-  return Number(value.toDecimalPlaces(2, Decimal.ROUND_HALF_UP).toString());
-};
-
-const calculateSubtotal = (
-  quantity: number,
-  unitPrice: number,
-  discountAmount: number,
-): number => {
-  return roundMoney(
-    new Decimal(quantity).mul(unitPrice).minus(discountAmount),
-  );
-};
-
-export const usePurchaseCartStore = create<PurchaseCartState>((set) => ({
-  cart: [],
-
-  addItem: (item) => {
-    set((state) => {
-      const existingIndex = state.cart.findIndex((cartItem) => {
-        return (
-          cartItem.idProduct === item.idProduct &&
-          cartItem.idDeposit === item.idDeposit
-        );
-      });
-
-      if (existingIndex < 0) {
-        return {
-          cart: [...state.cart, item],
-        };
-      }
-
-      return {
-        cart: state.cart.map((cartItem, index) => {
-          if (index !== existingIndex) return cartItem;
-
-          const quantity = new Decimal(cartItem.quantity)
-            .plus(item.quantity)
-            .toNumber();
-          const discountAmount = roundMoney(
-            new Decimal(cartItem.discountAmount).plus(item.discountAmount),
-          );
-
-          return {
-            ...cartItem,
-            quantity,
-            unitPrice: item.unitPrice,
-            discountAmount,
-            subtotal: calculateSubtotal(
-              quantity,
-              item.unitPrice,
-              discountAmount,
-            ),
-          };
-        }),
-      };
-    });
-  },
-
-  removeItem: (idProduct, idDeposit) => {
-    set((state) => ({
-      cart: state.cart.filter((item) => {
-        return item.idProduct !== idProduct || item.idDeposit !== idDeposit;
-      }),
-    }));
-  },
-
-  updateItem: (idProduct, idDeposit, nextItem) => {
-    set((state) => ({
-      cart: state.cart.map((item) => {
-        if (item.idProduct !== idProduct || item.idDeposit !== idDeposit) {
-          return item;
-        }
-
-        const quantity = nextItem.quantity ?? item.quantity;
-        const unitPrice = nextItem.unitPrice ?? item.unitPrice;
-        const discountAmount = nextItem.discountAmount ?? item.discountAmount;
-
-        return {
-          ...item,
-          ...nextItem,
-          quantity,
-          unitPrice,
-          discountAmount,
-          subtotal: calculateSubtotal(quantity, unitPrice, discountAmount),
-        };
-      }),
-    }));
-  },
-
-  clearCart: () => {
-    set({ cart: [] });
-  },
-}));
+if(typeof window!=='undefined')window.addEventListener('storage',event=>{const s=usePurchaseCartStore.getState();if(!s.authorized||!s.idBusiness||!s.idUser||(event.key!==null&&event.key!==draftKey('purchase',s.idBusiness,s.idUser)))return;if(event.newValue===null){usePurchaseCartStore.setState({...empty(),warning:'El borrador fue eliminado en otra pestaña. Verificá la sesión antes de continuar.'});return;}usePurchaseCartStore.setState({conflict:true,warning:'Otra pestaña cambió el borrador. Recargá para revisarlo antes de continuar.'});});
